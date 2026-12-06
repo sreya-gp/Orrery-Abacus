@@ -99,8 +99,18 @@ export class OrrerySystem {
     this.syzygy = Math.pow(alignment, 2.2);
   }
 
-  draw(ctx, isMatched = false) {
+  draw(ctx, isMatched = false, options = {}) {
+    const {
+      centerX = this.cx,
+      centerY = this.cy,
+      scale = 1,
+      showBadges = true,
+    } = options;
+
     ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.scale(scale, scale);
+    ctx.translate(-this.cx, -this.cy);
     const { cx, cy } = this;
 
     // Ambient celestial halo behind the orrery
@@ -258,7 +268,7 @@ export class OrrerySystem {
 
     // Orbiting Planets & Engraved Medallion Value Badges
     for (const body of this.bodies) {
-      this._drawPlanet(ctx, cx, cy, body, isMatched);
+      this._drawPlanet(ctx, cx, cy, body, isMatched, showBadges);
     }
 
     ctx.restore();
@@ -366,7 +376,7 @@ export class OrrerySystem {
     ctx.stroke();
   }
 
-  _drawPlanet(ctx, cx, cy, body, isMatched) {
+  _drawPlanet(ctx, cx, cy, body, isMatched, showBadges = true) {
     const bx = cx + Math.cos(body.angle) * body.orbitRadius;
     const by = cy + Math.sin(body.angle) * body.orbitRadius;
 
@@ -417,7 +427,7 @@ export class OrrerySystem {
     ctx.stroke();
 
     // Engraved brass operand medallion
-    if (body.active && body.value !== null) {
+    if (showBadges && body.active && body.value !== null) {
       const badgeY = by - body.radius - 17;
       ctx.save();
       ctx.shadowColor = "rgba(0, 0, 0, 0.55)";

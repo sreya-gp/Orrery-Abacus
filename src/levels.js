@@ -12,6 +12,8 @@ export const LEVELS = [
     id: 1,
     roman: "I",
     name: "Vernal Equinox",
+    difficulty: "Initiate",
+    timeLimit: 150,
     subtitle: "Align the twin orbs and calm the rising sea.",
     alignmentsRequired: 3,
     tideRiseSpeed: 4.0,
@@ -60,6 +62,8 @@ export const LEVELS = [
     id: 2,
     roman: "II",
     name: "Twin Moons",
+    difficulty: "Adept",
+    timeLimit: 165,
     subtitle: "Balance lunar sums and differences before floodtide.",
     alignmentsRequired: 3,
     tideRiseSpeed: 5.2,
@@ -109,6 +113,8 @@ export const LEVELS = [
     id: 3,
     roman: "III",
     name: "Syzygy Surge",
+    difficulty: "Scholar",
+    timeLimit: 180,
     subtitle: "Planetary harmonics multiply as the buoys pitch.",
     alignmentsRequired: 4,
     tideRiseSpeed: 6.1,
@@ -158,6 +164,8 @@ export const LEVELS = [
     id: 4,
     roman: "IV",
     name: "Eclipse Calculus",
+    difficulty: "Master",
+    timeLimit: 190,
     subtitle: "Kronos enters orbit—master the Hundreds rod.",
     alignmentsRequired: 4,
     tideRiseSpeed: 6.8,
@@ -209,15 +217,17 @@ export const LEVELS = [
   {
     id: 5,
     roman: "V",
-    name: "Grand Conjunction",
-    subtitle: "Lock all five celestial chords to still the Astral Sea.",
-    alignmentsRequired: 5,
-    tideRiseSpeed: 7.6,
-    startTideY: 615,
-    minTideY: 210,
-    orrerySpeed: 1.55,
+    name: "Harmonic Meridian",
+    difficulty: "Archon",
+    timeLimit: 195,
+    subtitle: "Balance three-body harmonies across the pitching tide.",
+    alignmentsRequired: 4,
+    tideRiseSpeed: 7.2,
+    startTideY: 618,
+    minTideY: 212,
+    orrerySpeed: 1.48,
     useThreeBodies: true,
-    sparkInterval: 3.0,
+    sparkInterval: 3.3,
     spawn: { x: 410, y: 618 },
     lockPad: { x: 652, y: 244, w: 88, h: 16 },
     buoys: [
@@ -236,10 +246,10 @@ export const LEVELS = [
       { x: 225, y: 265, w: 145, h: 16, passThrough: true },
     ],
     generateChallenge(stepIndex) {
-      if (stepIndex === 4) {
-        const a = randInt(12, 18);
-        const b = randInt(9, 14);
-        const c = randInt(40, 88);
+      if (stepIndex === 3) {
+        const a = randInt(12, 17);
+        const b = randInt(8, 12);
+        const c = randInt(32, 74);
         return {
           promptText: `${a} × ${b} + ${c}`,
           operands: [a, b, c],
@@ -247,9 +257,64 @@ export const LEVELS = [
           activeIndices: [0, 1, 2],
         };
       }
-      const a = randInt(80, 160);
-      const b = randInt(55, 135);
+      const a = randInt(75, 145);
+      const b = randInt(50, 120);
       const c = randInt(15, 45);
+      return {
+        promptText: `${a} + ${b} − ${c}`,
+        operands: [a, b, c],
+        targetValue: a + b - c,
+        activeIndices: [0, 1, 2],
+      };
+    },
+  },
+  {
+    id: 6,
+    roman: "VI",
+    name: "Grand Conjunction",
+    difficulty: "Grandmaster",
+    timeLimit: 210,
+    subtitle: "Lock all five celestial chords before the astral clock strikes zero.",
+    alignmentsRequired: 5,
+    tideRiseSpeed: 7.8,
+    startTideY: 610,
+    minTideY: 205,
+    orrerySpeed: 1.62,
+    useThreeBodies: true,
+    sparkInterval: 2.8,
+    spawn: { x: 112, y: 618 },
+    lockPad: { x: 388, y: 214, w: 88, h: 16 },
+    buoys: [
+      { x: 130, w: 78, offset: 0.2 },
+      { x: 390, w: 78, offset: 1.9 },
+      { x: 635, w: 78, offset: 3.6 },
+    ],
+    platforms: [
+      { x: 64, y: 572, w: 140, h: 16, passThrough: true },
+      { x: 635, y: 572, w: 140, h: 16, passThrough: true },
+      { x: 245, y: 482, w: 135, h: 16, passThrough: true },
+      { x: 472, y: 482, w: 135, h: 16, passThrough: true },
+      { x: 88, y: 388, w: 140, h: 16, passThrough: true },
+      { x: 615, y: 388, w: 140, h: 16, passThrough: true },
+      { x: 225, y: 302, w: 135, h: 16, passThrough: true },
+      { x: 500, y: 302, w: 135, h: 16, passThrough: true },
+      { x: 358, y: 230, w: 148, h: 16, passThrough: true },
+    ],
+    generateChallenge(stepIndex) {
+      if (stepIndex >= 3) {
+        const a = randInt(14, 21);
+        const b = randInt(9, 15);
+        const c = randInt(45, 99);
+        return {
+          promptText: `${a} × ${b} + ${c}`,
+          operands: [a, b, c],
+          targetValue: a * b + c,
+          activeIndices: [0, 1, 2],
+        };
+      }
+      const a = randInt(110, 195);
+      const b = randInt(85, 165);
+      const c = randInt(25, 65);
       return {
         promptText: `${a} + ${b} − ${c}`,
         operands: [a, b, c],

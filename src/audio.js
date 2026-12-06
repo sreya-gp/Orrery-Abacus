@@ -6,6 +6,7 @@ export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.volume = 0.8;
     this.unlocked = false;
     this.buffers = new Map();
   }
@@ -29,8 +30,20 @@ export class AudioEngine {
     return this.muted;
   }
 
+  setMuted(muted) {
+    this.muted = Boolean(muted);
+  }
+
   isMuted() {
     return this.muted;
+  }
+
+  setVolume(val) {
+    this.volume = Math.max(0, Math.min(1, val));
+  }
+
+  getVolume() {
+    return this.volume;
   }
 
   async _preloadSamples() {
@@ -78,7 +91,7 @@ export class AudioEngine {
     }
 
     env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(gain, now + 0.012);
+    env.gain.linearRampToValueAtTime(Math.max(0.0001, gain * this.volume), now + 0.012);
     env.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(env);
@@ -95,7 +108,7 @@ export class AudioEngine {
     const gainNode = this.ctx.createGain();
     src.buffer = buffer;
     src.playbackRate.value = playbackRate;
-    gainNode.gain.value = volume;
+    gainNode.gain.value = volume * this.volume;
     src.connect(gainNode);
     gainNode.connect(this.ctx.destination);
     src.start();

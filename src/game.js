@@ -60,9 +60,19 @@ export class Game {
     this.lastLevelBonus = 0;
     this.wasMatched = false;
     this.clockTime = 0;
+    this.timeRemaining = LEVELS[0].timeLimit;
+    this.gameOverReason = "BRASS INTEGRITY DEPLETED";
+    this.gameOverTitle = "SUBMERGED IN TIDE";
+
+    this.menuScreen = "HOME";
+    this.scoresClearedToast = 0;
+    this.settings = this._loadSettings();
+    this.bestScores = this._loadBestScores();
+    this.audio.setMuted(this.settings.muted);
+    this.audio.setVolume(this.settings.volume);
 
     this.input = { left: false, right: false };
-    this.stars = this._createStarfield(110);
+    this.stars = this._createStarfield(135);
     this.constellations = this._createConstellations();
     this.decorativeGears = this._createDecorativeGears();
     this.mechPattern = this._createMechanicalTexture();
@@ -77,11 +87,65 @@ export class Game {
     this._loadLevel(0, false);
   }
 
+  _loadSettings() {
+    try {
+      const raw = globalThis.localStorage?.getItem("orrery_abacus_settings");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          muted: Boolean(parsed.muted),
+          volume: typeof parsed.volume === "number" ? parsed.volume : 0.8,
+          starDrift: parsed.starDrift !== false,
+        };
+      }
+    } catch {
+      // Ignore storage errors in restricted environments.
+    }
+    return { muted: false, volume: 0.8, starDrift: true };
+  }
+
+  _saveSettings() {
+    try {
+      globalThis.localStorage?.setItem(
+        "orrery_abacus_settings",
+        JSON.stringify(this.settings)
+      );
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  _loadBestScores() {
+    try {
+      const raw = globalThis.localStorage?.getItem("orrery_abacus_best_scores");
+      if (raw) return JSON.parse(raw) || {};
+    } catch {
+      // Ignore storage errors.
+    }
+    return {};
+  }
+
+  _recordBestScore(levelId, score) {
+    const prev = this.bestScores[levelId] || 0;
+    if (score > prev) {
+      this.bestScores[levelId] = score;
+      try {
+        globalThis.localStorage?.setItem(
+          "orrery_abacus_best_scores",
+          JSON.stringify(this.bestScores)
+        );
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+  }
+
   _createStarfield(count) {
     return Array.from({ length: count }, (_, i) => ({
-      x: 28 + Math.random() * 810,
-      y: 78 + Math.random() * 540,
+      x: Math.random() * this.width,
+      y: 12 + Math.random() * (this.height - 40),
       r: i % 9 === 0 ? 2.2 : 0.7 + Math.random() * 1.4,
+      vx: 3 + Math.random() * 11,
       flare: i % 11 === 0,
       phase: Math.random() * Math.PI * 2,
       speed: 0.7 + Math.random() * 1.7,
@@ -164,9 +228,20 @@ export class Game {
   }
 
   startNewGame() {
+    this.startLevel(0);
+  }
+
+  startLevel(index) {
     this.score = 0;
-    this._loadLevel(0, true);
+    this._loadLevel(index, true);
+    this.ui.triggerTransition();
     this.stateManager.setState(GameState.PLAYING);
+  }
+
+  _setMenuScreen(screen) {
+    if (this.menuScreen === screen) return;
+    this.menuScreen = screen;
+    this.ui.triggerTransition();
   }
 
   _loadLevel(index, spawnMotes = true) {
@@ -174,6 +249,9 @@ export class Game {
     const level = this.getCurrentLevel();
     this.alignmentsDone = 0;
     this.wasMatched = false;
+    this.timeRemaining = level.timeLimit ?? 160;
+    this.gameOverReason = "BRASS INTEGRITY DEPLETED";
+    this.gameOverTitle = "SUBMERGED IN TIDE";
     this.sparkTimer = 2.0;
     this.moteTimer = 1.5;
     this.sparks = [];
@@ -256,13 +334,20 @@ export class Game {
     const state = this.stateManager.getState();
 
     if (code === "KeyM") {
-      this.audio.toggleMute();
+      this.settings.muted = this.audio.toggleMute();
+      this._saveSettings();
       return;
     }
 
     if (code === "Escape" || code === "KeyP") {
+      if (state === GameState.MENU && this.menuScreen !== "HOME") {
+        this.audio.playButton();
+        this._setMenuScreen("HOME");
+        return;
+      }
       if (state === GameState.PLAYING) {
         this.audio.playButton();
+        this.ui.triggerTransition();
         this.stateManager.setState(GameState.PAUSED);
         return;
       }
@@ -274,9 +359,9 @@ export class Game {
     }
 
     if (state === GameState.MENU) {
-      if (code === "Enter" || code === "Space") {
+      if ((code === "Enter" || code === "Space") && this.menuScreen === "HOME") {
         this.audio.playButton();
-        this.startNewGame();
+        this.startLevel(0);
       }
       return;
     }
@@ -369,19 +454,70 @@ export class Game {
   }
 
   _triggerUIAction(actionId) {
+    if (actionId.startsWith("select_level_")) {
+      const idx = Number(actionId.replace("select_level_", ""));
+      if (!Number.isNaN(idx) && idx >= 0 && idx < LEVELS.length) {
+        this.startLevel(idx);
+      }
+      return;
+    }
+
     switch (actionId) {
       case "hud_mute":
-        this.audio.toggleMute();
+      case "set_mute":
+        this.settings.muted = this.audio.toggleMute();
+        this._saveSettings();
+        break;
+      case "set_vol_down":
+        this.settings.volume = Math.max(0, Math.round((this.settings.volume - 0.1) * 10) / 10);
+        this.audio.setVolume(this.settings.volume);
+        this._saveSettings();
+        break;
+      case "set_vol_up":
+        this.settings.volume = Math.min(1, Math.round((this.settings.volume + 0.1) * 10) / 10);
+        this.audio.setVolume(this.settings.volume);
+        this._saveSettings();
+        break;
+      case "set_stars":
+        this.settings.starDrift = !this.settings.starDrift;
+        this._saveSettings();
+        break;
+      case "set_reset_scores":
+        this.bestScores = {};
+        this.scoresClearedToast = 2.0;
+        try {
+          globalThis.localStorage?.removeItem("orrery_abacus_best_scores");
+        } catch {
+          // Ignore storage errors.
+        }
         break;
       case "hud_pause":
         if (this.stateManager.is(GameState.PLAYING)) {
+          this.ui.triggerTransition();
           this.stateManager.setState(GameState.PAUSED);
         } else if (this.stateManager.is(GameState.PAUSED)) {
           this.stateManager.setState(GameState.PLAYING);
         }
         break;
+      case "menu_play":
       case "menu_start":
-        this.startNewGame();
+      case "howto_play_l1":
+        this.startLevel(0);
+        break;
+      case "menu_levels":
+        this._setMenuScreen("LEVEL_SELECT");
+        break;
+      case "menu_howto":
+        this._setMenuScreen("HOW_TO_PLAY");
+        break;
+      case "menu_settings":
+        this._setMenuScreen("SETTINGS");
+        break;
+      case "menu_credits":
+        this._setMenuScreen("CREDITS");
+        break;
+      case "sub_back":
+        this._setMenuScreen("HOME");
         break;
       case "pause_resume":
         this.stateManager.setState(GameState.PLAYING);
@@ -394,6 +530,8 @@ export class Game {
       case "gameover_menu":
       case "victory_menu":
         this._loadLevel(0, false);
+        this.menuScreen = "HOME";
+        this.ui.triggerTransition();
         this.stateManager.setState(GameState.MENU);
         break;
       case "next_level":
@@ -404,7 +542,7 @@ export class Game {
         this.stateManager.setState(GameState.PLAYING);
         break;
       case "victory_replay":
-        this.startNewGame();
+        this.startLevel(0);
         break;
       default:
         break;
@@ -422,20 +560,33 @@ export class Game {
 
   update(dt) {
     this.clockTime += dt;
+    this.ui.update(dt);
+    if (this.scoresClearedToast > 0) {
+      this.scoresClearedToast = Math.max(0, this.scoresClearedToast - dt);
+    }
+
+    const driftScale = this.settings.starDrift ? 1 : 0.15;
     for (const star of this.stars) {
       star.phase += star.speed * dt;
+      star.x += star.vx * driftScale * dt;
+      if (star.x > this.width + 8) {
+        star.x = -8;
+      }
     }
 
     const state = this.stateManager.getState();
     if (state === GameState.MENU) {
-      this.orrery.update(dt * 0.65);
-      this.tide.update(dt * 0.35, 0.2);
+      // Showcase all three planetary rings slowly rotating on the opening screen
+      this.orrery.bodies[2].active = true;
+      this.orrery.update(dt * 0.45);
+      this.tide.update(dt * 0.3, 0.2);
       return;
     }
 
     if (state !== GameState.PLAYING) return;
 
     const level = this.getCurrentLevel();
+    this.timeRemaining = Math.max(0, this.timeRemaining - dt);
     const isMatched = this.abacus.getValue() === this.orrery.challenge.targetValue;
 
     if (isMatched && !this.wasMatched) {
@@ -472,7 +623,16 @@ export class Game {
     this._updateEffects(dt);
 
     if (this.player.integrity <= 0) {
+      this.gameOverReason = "BRASS INTEGRITY DEPLETED";
+      this.gameOverTitle = "SUBMERGED IN TIDE";
       this.audio.playGameOver();
+      this.ui.triggerTransition();
+      this.stateManager.setState(GameState.GAME_OVER);
+    } else if (this.timeRemaining <= 0) {
+      this.gameOverReason = "ASTRAL CLOCK EXPIRED";
+      this.gameOverTitle = "LEDGER INCOMPLETE";
+      this.audio.playGameOver();
+      this.ui.triggerTransition();
       this.stateManager.setState(GameState.GAME_OVER);
     }
   }
@@ -500,9 +660,12 @@ export class Game {
     this._addPopup(cx, cy - 20, `ALIGNED! +${chimeScore}`, "#8effd4");
 
     if (this.alignmentsDone >= level.alignmentsRequired) {
-      const levelBonus = 500 + Math.round(this.player.integrity * 4);
+      const timeBonus = Math.round(this.timeRemaining * 3);
+      const levelBonus = 500 + Math.round(this.player.integrity * 3) + timeBonus;
       this.lastLevelBonus = levelBonus;
       this.score += levelBonus;
+      this._recordBestScore(level.id, this.score);
+      this.ui.triggerTransition();
 
       if (this.levelIndex + 1 >= LEVELS.length) {
         this.audio.playVictory();
@@ -589,13 +752,44 @@ export class Game {
     const ctx = this.ctx;
     const level = this.getCurrentLevel();
     const state = this.stateManager.getState();
+
+    const snapshot = {
+      level,
+      levels: LEVELS,
+      alignmentsDone: this.alignmentsDone,
+      alignmentsRequired: level.alignmentsRequired,
+      challenge: this.orrery.challenge,
+      abacusValue: this.abacus.getValue(),
+      integrity: this.player.integrity,
+      tideDanger: this.tide.getDangerRatio(),
+      syzygy: this.orrery.syzygy,
+      score: this.score,
+      lastLevelBonus: this.lastLevelBonus,
+      muted: this.audio.isMuted(),
+      volume: this.audio.getVolume(),
+      clockTime: this.clockTime,
+      timeRemaining: this.timeRemaining,
+      menuScreen: this.menuScreen,
+      settings: this.settings,
+      bestScores: this.bestScores,
+      scoresClearedToast: this.scoresClearedToast > 0,
+      gameOverReason: this.gameOverReason,
+      gameOverTitle: this.gameOverTitle,
+    };
+
+    if (state === GameState.MENU) {
+      this._drawMenuScene(ctx);
+      this.ui.drawStateOverlay(ctx, state, snapshot);
+      return;
+    }
+
     const isMatched = this.abacus.getValue() === this.orrery.challenge.targetValue;
 
     // 1. Dark Navy & Midnight Purple Observatory Sky + Dome Lighting
     this._drawObservatoryBackdrop(ctx);
 
     // 2. Glowing Stars, Constellations & Ancient Astronomical Diagrams
-    this._drawCelestialDiagrams(ctx);
+    this._drawCelestialDiagrams(ctx, true);
 
     // 3. Decorative Rotating Brass/Copper Gears & Dome Arches
     this._drawObservatoryArchitecture(ctx);
@@ -623,25 +817,66 @@ export class Game {
     this._drawEffects(ctx);
 
     // 11. Top Astronomical Clock, HUD, Mathematical Ledger & Overlays
-    const snapshot = {
-      level,
-      alignmentsDone: this.alignmentsDone,
-      alignmentsRequired: level.alignmentsRequired,
-      challenge: this.orrery.challenge,
-      abacusValue: this.abacus.getValue(),
-      integrity: this.player.integrity,
-      tideDanger: this.tide.getDangerRatio(),
-      syzygy: this.orrery.syzygy,
-      score: this.score,
-      lastLevelBonus: this.lastLevelBonus,
-      muted: this.audio.isMuted(),
-      clockTime: this.clockTime,
-    };
-
-    if (state !== GameState.MENU) {
-      this.ui.drawHUD(ctx, snapshot);
-    }
+    this.ui.drawHUD(ctx, snapshot);
     this.ui.drawStateOverlay(ctx, state, snapshot);
+  }
+
+  _drawMenuScene(ctx) {
+    // Full-screen cosmic dark navy to midnight purple sky
+    const sky = ctx.createLinearGradient(0, 0, 0, this.height);
+    sky.addColorStop(0, "#05081a");
+    sky.addColorStop(0.45, "#11133a");
+    sky.addColorStop(0.8, "#231444");
+    sky.addColorStop(1, "#0d1636");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    const nebula = ctx.createRadialGradient(375, 360, 20, 375, 360, 460);
+    nebula.addColorStop(0, "rgba(116, 62, 180, 0.28)");
+    nebula.addColorStop(0.55, "rgba(42, 34, 102, 0.16)");
+    nebula.addColorStop(1, "rgba(6, 9, 26, 0)");
+    ctx.fillStyle = nebula;
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    if (this.mechPattern) {
+      ctx.fillStyle = this.mechPattern;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    // Moving stars & constellations across full menu sky
+    this._drawCelestialDiagrams(ctx, false);
+
+    // Decorative corner brass & copper gears
+    this._drawGear(ctx, 64, 68, 52, 16, this.clockTime * 0.14, "brass");
+    this._drawGear(ctx, 128, 54, 26, 10, -this.clockTime * 0.28, "copper");
+    this._drawGear(ctx, 68, 656, 44, 14, -this.clockTime * 0.16, "copper");
+    this._drawGear(ctx, 1216, 66, 48, 15, -this.clockTime * 0.15, "brass");
+    this._drawGear(ctx, 1212, 654, 42, 14, this.clockTime * 0.18, "copper");
+
+    // Large Animated Celestial Orrery showcase on the left/center-left
+    this.orrery.draw(ctx, false, {
+      centerX: 375,
+      centerY: 360,
+      scale: 1.26,
+      showBadges: false,
+    });
+
+    // Subtle shimmering Astral Tide along bottom horizon
+    ctx.save();
+    const waveGrad = ctx.createLinearGradient(0, 668, 0, 720);
+    waveGrad.addColorStop(0, "rgba(61, 224, 208, 0.28)");
+    waveGrad.addColorStop(1, "rgba(8, 14, 38, 0.9)");
+    ctx.fillStyle = waveGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 720);
+    for (let x = 0; x <= this.width; x += 24) {
+      const y = 684 + Math.sin(x * 0.014 + this.clockTime * 1.8) * 5;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(this.width, 720);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   _drawObservatoryBackdrop(ctx) {
@@ -671,8 +906,13 @@ export class Game {
     }
   }
 
-  _drawCelestialDiagrams(ctx) {
+  _drawCelestialDiagrams(ctx, clipToChamber = true) {
     ctx.save();
+    if (clipToChamber) {
+      ctx.beginPath();
+      ctx.rect(24, 72, 816, 610);
+      ctx.clip();
+    }
 
     // Ancient Astronomical Diagrams: stereographic projection arcs & horizon tangent lines
     ctx.strokeStyle = "rgba(212, 175, 106, 0.1)";
