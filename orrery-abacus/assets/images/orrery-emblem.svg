@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <radialGradient id="sun" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff5c0" />
+      <stop offset="55%" stop-color="#f3c15a" />
+      <stop offset="100%" stop-color="#b57a24" />
+    </radialGradient>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f5da9a" />
+      <stop offset="50%" stop-color="#c99b49" />
+      <stop offset="100%" stop-color="#7c5a20" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="24" fill="#091026" />
+  <circle cx="64" cy="64" r="52" fill="none" stroke="url(#brass)" stroke-width="2.5" stroke-dasharray="6 4" />
+  <circle cx="64" cy="64" r="36" fill="none" stroke="url(#brass)" stroke-width="2" />
+  <circle cx="64" cy="64" r="20" fill="none" stroke="#3de0d0" stroke-width="1.5" stroke-opacity="0.7" />
+  <circle cx="64" cy="64" r="10" fill="url(#sun)" />
+  <circle cx="100" cy="64" r="5" fill="#3de0d0" stroke="#091026" stroke-width="1.5" />
+  <circle cx="38" cy="24" r="6" fill="#e8be6b" stroke="#091026" stroke-width="1.5" />
+  <line x1="20" y1="104" x2="108" y2="104" stroke="url(#brass)" stroke-width="3" stroke-linecap="round" />
+  <circle cx="42" cy="104" r="5" fill="#f5da9a" />
+  <circle cx="56" cy="104" r="5" fill="#3de0d0" />
+  <circle cx="84" cy="104" r="5" fill="#f5da9a" />
+</svg>
