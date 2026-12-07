@@ -1,7 +1,39 @@
 /**
+ * Reusable factory creating an independent planetary arm with optional
+ * epicycle sub-arms and decorative celestial attachments.
+ */
+export function createPlanetaryArm(config = {}) {
+  const epicycles = (config.epicycles || []).map((ep, idx) => ({
+    radius: ep.radius ?? 22,
+    angle: ep.angle ?? idx * 1.8,
+    speed: ep.speed ?? (idx % 2 === 0 ? 1.6 : -2.1),
+    planetRadius: ep.planetRadius ?? 4.5,
+    color: ep.color ?? "#f5da9a",
+    hasGear: Boolean(ep.hasGear),
+  }));
+
+  return {
+    name: config.name ?? "Arm",
+    orbitRadius: config.orbitRadius ?? 100,
+    radius: config.radius ?? 12,
+    angle: config.angle ?? 0,
+    baseSpeed: config.speed ?? 0.4,
+    speed: config.speed ?? 0.4,
+    targetSpeed: config.speed ?? 0.4,
+    color: config.color ?? "#f4c86e",
+    glow: config.glow ?? "rgba(244, 200, 110, 0.5)",
+    armStyle: config.armStyle ?? "single",
+    hasRing: Boolean(config.hasRing),
+    epicycles,
+    value: null,
+    active: true,
+  };
+}
+
+/**
  * Grand Mechanical Brass Orrery in the Observatory center.
- * Features multiple circular planetary tracks, copper-colored rotating arms,
- * engraved mathematical symbols, lighting, and planetary alignment indicators.
+ * Features central brass pivot, circular tracks, independent copper planetary arms,
+ * and rotating epicycle attachments.
  */
 export class OrrerySystem {
   constructor() {
@@ -72,28 +104,71 @@ export class OrrerySystem {
     }));
 
     if (Array.isArray(levelConfig.arms) && levelConfig.arms.length > 0) {
-      this.bodies = levelConfig.arms.map((armCfg) => ({
-        name: armCfg.name,
-        orbitRadius: armCfg.orbitRadius,
-        radius: armCfg.radius ?? 12,
-        angle: armCfg.angle ?? 0,
-        speed: this.stationary ? 0 : (armCfg.speed ?? 0.4),
-        color: armCfg.color ?? "#f4c86e",
-        glow: armCfg.glow ?? "rgba(244, 200, 110, 0.5)",
-        armStyle: armCfg.armStyle ?? "single",
-        hasRing: Boolean(armCfg.hasRing),
-        epicycles: Array.isArray(armCfg.epicycles) ? armCfg.epicycles : [],
-        value: null,
-        active: true,
-      }));
+      this.bodies = levelConfig.arms.map((armCfg, idx) => {
+        const defaultEpicycles =
+          !this.stationary && (!armCfg.epicycles || armCfg.epicycles.length === 0)
+            ? [
+                {
+                  radius: 22 + idx * 3,
+                  speed: idx % 2 === 0 ? 1.45 : -1.85,
+                  planetRadius: 4.5,
+                  color: idx === 0 ? "#b8fff8" : "#ffe6a6",
+                  hasGear: idx === 1,
+                },
+              ]
+            : armCfg.epicycles;
+        return createPlanetaryArm({
+          ...armCfg,
+          speed: this.stationary ? 0 : (armCfg.speed ?? 0.4),
+          epicycles: this.stationary ? [] : defaultEpicycles,
+        });
+      });
       this.syzygy = 0;
       return;
     }
 
     const speedScale = this.stationary ? 0 : (levelConfig.orrerySpeed ?? 1);
-    this.bodies[0].speed = 0.55 * speedScale;
-    this.bodies[1].speed = -0.33 * speedScale;
-    this.bodies[2].speed = 0.2 * speedScale;
+    this.bodies = [
+      createPlanetaryArm({
+        name: "Luna",
+        orbitRadius: 88,
+        radius: 11,
+        angle: 0.4,
+        speed: 0.55 * speedScale,
+        color: "#7bf5eb",
+        glow: "rgba(61, 224, 208, 0.58)",
+        armStyle: "single",
+        epicycles: this.stationary ? [] : [{ radius: 22, speed: 1.7, planetRadius: 4, color: "#b8fff8" }],
+      }),
+      createPlanetaryArm({
+        name: "Hermes",
+        orbitRadius: 130,
+        radius: 13,
+        angle: 2.3,
+        speed: -0.33 * speedScale,
+        color: "#f4c86e",
+        glow: "rgba(244, 200, 110, 0.52)",
+        armStyle: "truss",
+        epicycles: this.stationary
+          ? []
+          : [
+              { radius: 25, speed: -1.55, planetRadius: 4.5, color: "#ffe6a6", hasGear: true },
+              { radius: 16, speed: 2.3, angle: 3.1, planetRadius: 3.2, color: "#f2a477" },
+            ],
+      }),
+      createPlanetaryArm({
+        name: "Kronos",
+        orbitRadius: 174,
+        radius: 14,
+        angle: 4.5,
+        speed: 0.2 * speedScale,
+        color: "#cfa0ff",
+        glow: "rgba(207, 160, 255, 0.46)",
+        armStyle: "counterweight",
+        hasRing: true,
+        epicycles: this.stationary ? [] : [{ radius: 28, speed: 1.25, planetRadius: 4.8, color: "#e8c8ff" }],
+      }),
+    ];
     this.bodies[2].active = Boolean(levelConfig.useThreeBodies);
 
     if (this.stationary) {
@@ -178,6 +253,11 @@ export class OrrerySystem {
     this.time += dt;
     for (const body of this.bodies) {
       body.angle = (body.angle + body.speed * dt) % (Math.PI * 2);
+      if (Array.isArray(body.epicycles)) {
+        for (const ep of body.epicycles) {
+          ep.angle = (ep.angle + ep.speed * dt) % (Math.PI * 2);
+        }
+      }
     }
 
     const diff = Math.abs(this.bodies[0].angle - this.bodies[1].angle);
@@ -384,9 +464,10 @@ export class OrrerySystem {
     // Central Geared Brass Sun Hub
     this._drawCentralSun(ctx, cx, cy);
 
-    // Orbiting Planets & Engraved Medallion Value Badges
+    // Orbiting Planets, Epicycle Attachments & Engraved Medallion Value Badges
     for (const body of this.bodies) {
       this._drawPlanet(ctx, cx, cy, body, isMatched, showBadges);
+      this._drawEpicycles(ctx, cx, cy, body);
     }
 
     ctx.restore();
@@ -450,6 +531,53 @@ export class OrrerySystem {
     ctx.fillStyle = "#e8be6b";
     ctx.fill();
 
+    ctx.restore();
+  }
+
+  _drawEpicycles(ctx, cx, cy, body) {
+    if (!Array.isArray(body.epicycles) || body.epicycles.length === 0) return;
+    const px = cx + Math.cos(body.angle) * body.orbitRadius;
+    const py = cy + Math.sin(body.angle) * body.orbitRadius;
+
+    ctx.save();
+    for (const ep of body.epicycles) {
+      // Epicycle guide track around main planet
+      ctx.beginPath();
+      ctx.arc(px, py, ep.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(240, 211, 148, 0.22)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Rotating secondary copper/brass sub-arm
+      const ex = px + Math.cos(ep.angle) * ep.radius;
+      const ey = py + Math.sin(ep.angle) * ep.radius;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(ex, ey);
+      ctx.strokeStyle = "#d98456";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Secondary brass pivot collar
+      if (ep.hasGear) {
+        ctx.beginPath();
+        ctx.arc(px, py, body.radius + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(245, 218, 154, 0.5)";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // Orbiting attachment moon / decorative brass bob
+      ctx.beginPath();
+      ctx.arc(ex, ey, ep.planetRadius, 0, Math.PI * 2);
+      ctx.fillStyle = ep.color;
+      ctx.fill();
+      ctx.strokeStyle = "#0a1026";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
