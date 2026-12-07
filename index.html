@@ -8,18 +8,140 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main id="viewport-stage" aria-label="Orrery Abacus Game Stage">
-    <div id="canvas-frame">
-      <canvas id="game-canvas" width="1280" height="720" tabindex="0">
-        Your browser does not support the HTML5 Canvas API.
-      </canvas>
-    </div>
-    <noscript>
-      <div class="fallback-notice">
-        Orrery Abacus requires JavaScript enabled in a modern desktop browser.
+  <div id="hud-shell">
+    <!-- TOP HUD BAR -->
+    <header id="hud-top" class="hud-panel hud-chrome" aria-label="Game Status Bar">
+      <div class="hud-brand">
+        <span class="hud-eyebrow">CELESTIAL CHRONOMETER</span>
+        <h1 class="hud-title">ORRERY ABACUS</h1>
       </div>
-    </noscript>
-  </main>
+
+      <div class="hud-stat-group">
+        <div class="hud-pill">
+          <span class="hud-label">CURRENT LEVEL</span>
+          <strong id="hud-level" class="hud-value">LEVEL I · VERNAL EQUINOX</strong>
+        </div>
+
+        <div class="hud-pill hud-pill-timer">
+          <span class="hud-label">COUNTDOWN TIMER</span>
+          <strong id="hud-timer" class="hud-value hud-mono">02:30</strong>
+        </div>
+
+        <div class="hud-pill hud-pill-score">
+          <span class="hud-label">CURRENT SCORE</span>
+          <strong id="hud-score" class="hud-value hud-mono">00000</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- LEFT HUD PANEL -->
+    <aside id="hud-left" class="hud-panel hud-chrome" aria-label="Instructions and Column Balance">
+      <section class="hud-card">
+        <h2 class="hud-card-title">GAMEPLAY INSTRUCTIONS</h2>
+        <ul class="hud-instructions">
+          <li><strong>Move:</strong> <code>A / D</code> or <code>← / →</code></li>
+          <li><strong>Jump / Drop:</strong> <code>W / Space</code> · <code>S</code></li>
+          <li><strong>Abacus:</strong> Click or <span class="hud-nowrap"><code>1</code> <code>2</code> <code>3</code></span></li>
+          <li><strong>Clear Rods:</strong> Press <code>R</code></li>
+          <li><strong>Lock Harmony:</strong> Step onto the Golden Lock Pad when columns balance.</li>
+        </ul>
+      </section>
+
+      <section class="hud-card hud-card-accent">
+        <h2 class="hud-card-title">BALANCED COLUMNS</h2>
+        <div class="hud-big-readout">
+          <span id="hud-balanced-cols" class="hud-mono">0 / 3</span>
+          <span class="hud-subnote">Matched Rods</span>
+        </div>
+        <div class="hud-column-pips" aria-label="Column balance indicators">
+          <div class="hud-col-pip" data-col="0">
+            <span>C</span>
+            <small>×</small>
+          </div>
+          <div class="hud-col-pip" data-col="1">
+            <span>X</span>
+            <small>×</small>
+          </div>
+          <div class="hud-col-pip" data-col="2">
+            <span>I</span>
+            <small>×</small>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- CENTRAL 16:9 CANVAS GAMEPLAY STAGE -->
+    <main id="viewport-stage" aria-label="Orrery Abacus Game Stage">
+      <div id="canvas-frame">
+        <canvas id="game-canvas" width="1280" height="720" tabindex="0">
+          Your browser does not support the HTML5 Canvas API.
+        </canvas>
+      </div>
+      <noscript>
+        <div class="fallback-notice">
+          Orrery Abacus requires JavaScript enabled in a modern desktop browser.
+        </div>
+      </noscript>
+    </main>
+
+    <!-- RIGHT HUD PANEL -->
+    <aside id="hud-right" class="hud-panel hud-chrome" aria-label="Target Values and Tide Status">
+      <section class="hud-card hud-card-accent">
+        <h2 class="hud-card-title">TARGET NUMERICAL VALUES</h2>
+        <div class="hud-value-pair">
+          <span class="hud-label">TARGET SUM</span>
+          <strong id="hud-target-value" class="hud-number-lg hud-mono">000</strong>
+        </div>
+        <div class="hud-subrow">
+          <span>Formula:</span>
+          <strong id="hud-target-expr" class="hud-mono">0 + 0</strong>
+        </div>
+      </section>
+
+      <section class="hud-card">
+        <h2 class="hud-card-title">CURRENT NUMERICAL VALUES</h2>
+        <div class="hud-value-pair">
+          <span class="hud-label">ABACUS SUM</span>
+          <strong id="hud-current-value" class="hud-number-lg hud-mono">000</strong>
+        </div>
+        <div class="hud-subrow">
+          <span>Columns (C·X·I):</span>
+          <strong id="hud-current-cols" class="hud-mono">0 · 0 · 0</strong>
+        </div>
+      </section>
+
+      <section class="hud-card hud-card-tide">
+        <h2 class="hud-card-title">TIDE STATUS INDICATOR</h2>
+        <div id="hud-tide-badge" class="hud-tide-badge is-reserved">
+          RESERVED FOR LATER LEVELS
+        </div>
+        <div class="hud-meter-track" aria-hidden="true">
+          <div id="hud-tide-fill" class="hud-meter-fill"></div>
+        </div>
+        <p id="hud-tide-note" class="hud-tide-note">
+          Surge gauge activates in advanced lunar conjunctions.
+        </p>
+      </section>
+    </aside>
+
+    <!-- BOTTOM HUD BAR -->
+    <footer id="hud-bottom" class="hud-panel hud-chrome" aria-label="Progress and Controls">
+      <div class="hud-progress-wrap">
+        <div class="hud-progress-header">
+          <span class="hud-label">ALIGNMENT PROGRESS</span>
+          <strong id="hud-progress-text" class="hud-mono">0 / 3 CONJUNCTIONS (0%)</strong>
+        </div>
+        <div class="hud-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="hud-progress-fill" class="hud-progress-fill"></div>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="hud-btn-pause" class="brass-btn" type="button">PAUSE [P]</button>
+        <button id="hud-btn-restart" class="brass-btn brass-btn-copper" type="button">RESTART</button>
+      </div>
+    </footer>
+  </div>
 
   <script type="module" src="src/main.js"></script>
 </body>

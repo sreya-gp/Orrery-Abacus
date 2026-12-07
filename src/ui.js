@@ -11,6 +11,123 @@ export class UIManager {
     this.menuTime = 0;
     this.transitionAlpha = 1;
     this.transitionSlide = 0;
+    this._dom = null;
+  }
+
+  _getDOMRefs() {
+    if (typeof document === "undefined") return null;
+    if (this._dom) return this._dom;
+    const shell = document.getElementById("hud-shell");
+    if (!shell) return null;
+    this._dom = {
+      level: document.getElementById("hud-level"),
+      timer: document.getElementById("hud-timer"),
+      timerPill: document.querySelector(".hud-pill-timer"),
+      score: document.getElementById("hud-score"),
+      balancedCols: document.getElementById("hud-balanced-cols"),
+      balancedWrap: document.querySelector(".hud-big-readout"),
+      colPips: Array.from(document.querySelectorAll(".hud-col-pip")),
+      targetVal: document.getElementById("hud-target-value"),
+      targetExpr: document.getElementById("hud-target-expr"),
+      currentVal: document.getElementById("hud-current-value"),
+      currentCols: document.getElementById("hud-current-cols"),
+      tideBadge: document.getElementById("hud-tide-badge"),
+      tideFill: document.getElementById("hud-tide-fill"),
+      tideNote: document.getElementById("hud-tide-note"),
+      progressText: document.getElementById("hud-progress-text"),
+      progressFill: document.getElementById("hud-progress-fill"),
+      progressTrack: document.querySelector(".hud-progress-track"),
+      pauseBtn: document.getElementById("hud-btn-pause"),
+    };
+    return this._dom;
+  }
+
+  /** Sync responsive outer brass HUD elements without overlapping the Canvas area. */
+  syncDOMHUD(state, snapshot) {
+    if (typeof document === "undefined") return;
+    const isMenu = state === "MENU";
+    document.body.classList.toggle("hud-active", !isMenu);
+    if (isMenu) return;
+
+    const dom = this._getDOMRefs();
+    if (!dom) return;
+
+    const {
+      level,
+      alignmentsDone,
+      alignmentsRequired,
+      challenge,
+      abacusValue,
+      balancedColumns,
+      tideDanger,
+      syzygy,
+      score,
+      timeRemaining = 150,
+    } = snapshot;
+
+    const isMatched = abacusValue === challenge.targetValue;
+    const lowTime = timeRemaining <= 25;
+
+    if (dom.level) dom.level.textContent = `LEVEL ${level.roman} · ${level.name.toUpperCase()}`;
+    if (dom.timer) dom.timer.textContent = this._formatTime(timeRemaining);
+    if (dom.timerPill) dom.timerPill.classList.toggle("is-low", lowTime);
+    if (dom.score) dom.score.textContent = String(score).padStart(5, "0");
+
+    if (balancedColumns) {
+      if (dom.balancedCols) dom.balancedCols.textContent = `${balancedColumns.count} / 3`;
+      if (dom.balancedWrap) dom.balancedWrap.classList.toggle("is-all-balanced", balancedColumns.count === 3);
+      dom.colPips.forEach((pip, i) => {
+        const ok = Boolean(balancedColumns.flags[i]);
+        pip.classList.toggle("is-balanced", ok);
+        const mark = pip.querySelector("small");
+        if (mark) mark.textContent = ok ? "✓" : "×";
+      });
+      if (dom.currentCols) {
+        dom.currentCols.textContent = balancedColumns.currentDigits.join(" · ");
+      }
+    }
+
+    if (dom.targetVal) {
+      dom.targetVal.textContent = String(challenge.targetValue).padStart(3, "0");
+      dom.targetVal.classList.toggle("is-matched", isMatched);
+    }
+    if (dom.targetExpr) dom.targetExpr.textContent = challenge.promptText;
+    if (dom.currentVal) {
+      dom.currentVal.textContent = String(abacusValue).padStart(3, "0");
+      dom.currentVal.classList.toggle("is-matched", isMatched);
+    }
+
+    // Tide Status Indicator (reserved placeholder in Level I; active in later levels)
+    if (dom.tideBadge && dom.tideFill && dom.tideNote) {
+      if (level.id === 1) {
+        dom.tideBadge.textContent = "RESERVED FOR LATER LEVELS";
+        dom.tideBadge.className = "hud-tide-badge is-reserved";
+        dom.tideFill.style.width = "12%";
+        dom.tideNote.textContent = "Surge hazard activates in Level II+.";
+      } else {
+        const pctTide = Math.round((tideDanger || 0) * 100);
+        const isSurge = syzygy > 0.72;
+        dom.tideBadge.textContent = isSurge ? "SYZYGY SURGE!" : `ACTIVE · ${pctTide}%`;
+        dom.tideBadge.className = `hud-tide-badge ${isSurge ? "is-surge" : "is-active"}`;
+        dom.tideFill.style.width = `${pctTide}%`;
+        dom.tideNote.textContent = isSurge
+          ? "Lunar alignment accelerating tidal rise!"
+          : "Ride brass buoys or lock harmony to calm the sea.";
+      }
+    }
+
+    const pct = alignmentsRequired > 0
+      ? Math.round((alignmentsDone / alignmentsRequired) * 100)
+      : 0;
+    if (dom.progressText) {
+      dom.progressText.textContent = `${alignmentsDone} / ${alignmentsRequired} CONJUNCTIONS (${pct}%)`;
+    }
+    if (dom.progressFill) dom.progressFill.style.width = `${pct}%`;
+    if (dom.progressTrack) dom.progressTrack.setAttribute("aria-valuenow", String(pct));
+
+    if (dom.pauseBtn) {
+      dom.pauseBtn.textContent = state === "PAUSED" ? "RESUME [P]" : "PAUSE [P]";
+    }
   }
 
   _setButtons(list) {
@@ -82,7 +199,6 @@ export class UIManager {
 
   drawHUD(ctx, snapshot) {
     const {
-      level,
       alignmentsDone,
       alignmentsRequired,
       challenge,
@@ -90,14 +206,11 @@ export class UIManager {
       integrity,
       tideDanger,
       syzygy,
-      score,
       muted,
       clockTime = 0,
-      timeRemaining = 150,
     } = snapshot;
 
     const isMatched = abacusValue === challenge.targetValue;
-    const lowTime = timeRemaining <= 25;
 
     ctx.save();
 
@@ -115,22 +228,21 @@ export class UIManager {
     ctx.lineTo(1280, 72);
     ctx.stroke();
 
-    // Left: Level Title + Alignment Jewels
-    ctx.fillStyle = "#f4d794";
-    ctx.font = "bold 14px Georgia, serif";
+    // Astronomical Clock at the Top-Left of the Observatory Chamber (cx: 56, cy: 36)
+    this._drawAstronomicalClock(ctx, 56, 36, 28, clockTime, syzygy);
+
+    // Left: Conjunction Pips inside Observatory Cornice
+    ctx.fillStyle = "rgba(235, 222, 192, 0.8)";
+    ctx.font = "bold 11px Georgia, serif";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(`LEVEL ${level.roman} · ${level.name.toUpperCase()}`, 22, 24);
-
-    ctx.fillStyle = "rgba(235, 222, 192, 0.72)";
-    ctx.font = "11px 'Trebuchet MS', sans-serif";
-    ctx.fillText("CONJUNCTIONS:", 22, 49);
+    ctx.fillText("CONJUNCTIONS", 104, 24);
 
     for (let i = 0; i < alignmentsRequired; i++) {
-      const px = 122 + i * 20;
-      const py = 49;
+      const px = 112 + i * 22;
+      const py = 46;
       ctx.beginPath();
-      ctx.arc(px, py, 6, 0, Math.PI * 2);
+      ctx.arc(px, py, 6.5, 0, Math.PI * 2);
       if (i < alignmentsDone) {
         ctx.fillStyle = "#6effc8";
       } else if (i === alignmentsDone && isMatched) {
@@ -144,22 +256,10 @@ export class UIManager {
       ctx.stroke();
     }
 
-    // Astronomical Clock at the Top (cx: 332, cy: 38)
-    this._drawAstronomicalClock(ctx, 332, 38, 30, clockTime, syzygy);
-
-    // Timer Badge beside Astronomical Clock
-    ctx.textAlign = "left";
-    ctx.fillStyle = lowTime ? "#ff8a98" : "rgba(240, 211, 148, 0.78)";
-    ctx.font = "bold 10px 'Trebuchet MS', sans-serif";
-    ctx.fillText("LEDGER TIMER", 374, 21);
-    ctx.fillStyle = lowTime ? "#ff5a6e" : "#fff2cf";
-    ctx.font = "bold 20px Georgia, serif";
-    ctx.fillText(this._formatTime(timeRemaining), 374, 45);
-
     // Center Plaque: Conjunction Formula / Lock Status
-    const plaqueX = 468;
+    const plaqueX = 330;
     const plaqueY = 10;
-    const plaqueW = 304;
+    const plaqueW = 360;
     const plaqueH = 52;
     ctx.fillStyle = isMatched ? "rgba(18, 62, 56, 0.92)" : "rgba(14, 18, 46, 0.95)";
     ctx.strokeStyle = isMatched ? "#6effc8" : "#d4a957";
@@ -186,8 +286,8 @@ export class UIManager {
       ctx.fillText(`${challenge.promptText} = ?`, plaqueX + plaqueW / 2, plaqueY + 37);
     }
 
-    // Right: Integrity, Tide Status, Score, Mute & Pause
-    const intX = 792;
+    // Right-Center: Integrity, Tide Gauge Summary & Audio Toggle
+    const intX = 760;
     ctx.textAlign = "left";
     ctx.fillStyle = integrity < 30 ? "#ff7c8b" : "#a9e8ff";
     ctx.font = "bold 10px 'Trebuchet MS', sans-serif";
@@ -195,36 +295,28 @@ export class UIManager {
 
     ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
     ctx.beginPath();
-    ctx.roundRect(intX, 25, 130, 10, 4);
+    ctx.roundRect(intX, 25, 160, 10, 4);
     ctx.fill();
 
     ctx.fillStyle = integrity < 30 ? "#ff5a6e" : "#3de0d0";
     ctx.beginPath();
-    ctx.roundRect(intX, 25, (130 * Math.max(0, integrity)) / 100, 10, 4);
+    ctx.roundRect(intX, 25, (160 * Math.max(0, integrity)) / 100, 10, 4);
     ctx.fill();
 
     ctx.fillStyle = syzygy > 0.72 ? "#7bf5eb" : "rgba(240, 211, 148, 0.85)";
     ctx.fillText(syzygy > 0.72 ? "SYZYGY SURGE!" : "TIDAL LEVEL", intX, 49);
     ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
     ctx.beginPath();
-    ctx.roundRect(intX, 56, 130, 7, 3);
+    ctx.roundRect(intX, 56, 160, 7, 3);
     ctx.fill();
     ctx.fillStyle = tideDanger > 0.7 ? "#ff6b7d" : "#2fc7c2";
     ctx.beginPath();
-    ctx.roundRect(intX, 56, 130 * tideDanger, 7, 3);
+    ctx.roundRect(intX, 56, 160 * tideDanger, 7, 3);
     ctx.fill();
 
-    ctx.textAlign = "right";
-    ctx.fillStyle = "rgba(240, 211, 148, 0.75)";
-    ctx.font = "bold 10px 'Trebuchet MS', sans-serif";
-    ctx.fillText("SCORE", 1126, 20);
-    ctx.fillStyle = "#fff2cf";
-    ctx.font = "bold 22px Georgia, serif";
-    ctx.fillText(String(score).padStart(5, "0"), 1126, 44);
-
     const hudBtns = [
-      { id: "hud_mute", x: 1144, y: 18, w: 54, h: 36, label: muted ? "MUTE" : "SFX" },
-      { id: "hud_pause", x: 1206, y: 18, w: 54, h: 36, label: "II" },
+      { id: "hud_mute", x: 1134, y: 18, w: 62, h: 36, label: muted ? "MUTE" : "SFX" },
+      { id: "hud_pause", x: 1204, y: 18, w: 56, h: 36, label: "II" },
     ];
     this._setButtons(hudBtns);
     for (const btn of hudBtns) {
@@ -233,7 +325,7 @@ export class UIManager {
 
     this._drawMathLedger(ctx, snapshot, isMatched);
 
-    // Compact engraved controls plaque below the Abacus Bay
+    // Compact status footer below the Abacus Bay inside Canvas
     const card = { x: 886, y: 638, w: 376, h: 64 };
     ctx.fillStyle = "rgba(11, 14, 38, 0.9)";
     ctx.strokeStyle = "rgba(212, 175, 106, 0.42)";
@@ -246,12 +338,11 @@ export class UIManager {
     ctx.textAlign = "left";
     ctx.fillStyle = "#f2d699";
     ctx.font = "bold 11px Georgia, serif";
-    ctx.fillText("INSTRUMENT CONTROLS", card.x + 14, card.y + 16);
+    ctx.fillText("ABACUS SHORTCUTS", card.x + 14, card.y + 18);
 
     ctx.fillStyle = "rgba(244, 236, 216, 0.84)";
     ctx.font = "11.5px 'Trebuchet MS', sans-serif";
-    ctx.fillText("Move: A/D or Arrows  ·  Jump: W / Space  ·  Drop: S", card.x + 14, card.y + 35);
-    ctx.fillText("Abacus: Click Beads or [1][2][3]  ·  Clear: [R]  ·  Pause: [P]", card.x + 14, card.y + 52);
+    ctx.fillText("Click Beads / Steppers or Press [1] [2] [3]  ·  Clear: [R]", card.x + 14, card.y + 42);
 
     ctx.restore();
   }

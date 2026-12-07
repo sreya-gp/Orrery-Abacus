@@ -81,6 +81,22 @@ function bootstrap() {
     window.addEventListener("blur", () => {
       game.handleInput({ type: "blur" });
     });
+
+    const pauseBtn = document.getElementById("hud-btn-pause");
+    if (pauseBtn) {
+      pauseBtn.addEventListener("click", () => {
+        game.handleInput({ type: "ui_action", actionId: "hud_pause" });
+        canvas.focus();
+      });
+    }
+
+    const restartBtn = document.getElementById("hud-btn-restart");
+    if (restartBtn) {
+      restartBtn.addEventListener("click", () => {
+        game.handleInput({ type: "ui_action", actionId: "hud_restart" });
+        canvas.focus();
+      });
+    }
   }
 
   /** Separate simulation update step. */
@@ -123,6 +139,11 @@ function bootstrap() {
   });
 
   window.addEventListener("resize", syncCanvasResolution);
+  if (typeof ResizeObserver !== "undefined") {
+    const frame = document.getElementById("canvas-frame") || canvas;
+    const ro = new ResizeObserver(() => syncCanvasResolution());
+    ro.observe(frame);
+  }
   bindInputListeners();
   syncCanvasResolution();
   requestAnimationFrame(gameLoop);

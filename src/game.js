@@ -404,6 +404,9 @@ export class Game {
       this._handlePointerDown(event.x, event.y);
     } else if (event.type === "blur") {
       this.inputManager.clear();
+    } else if (event.type === "ui_action" && event.actionId) {
+      this.audio.playButton();
+      this._triggerUIAction(event.actionId);
     }
   }
 
@@ -568,6 +571,10 @@ export class Game {
         } else if (this.stateManager.is(GameState.PAUSED)) {
           this.stateManager.setState(GameState.PLAYING);
         }
+        break;
+      case "hud_restart":
+        this._loadLevel(this.levelIndex, true);
+        this.stateManager.setState(GameState.PLAYING);
         break;
       case "menu_play":
       case "menu_start":
@@ -830,6 +837,23 @@ export class Game {
     this.render();
   }
 
+  getBalancedColumns() {
+    const target = Math.max(0, Math.min(999, this.orrery.challenge.targetValue));
+    const targetDigits = [
+      Math.floor(target / 100),
+      Math.floor((target % 100) / 10),
+      target % 10,
+    ];
+    const currentDigits = [
+      this.abacus.getRodDigit(0),
+      this.abacus.getRodDigit(1),
+      this.abacus.getRodDigit(2),
+    ];
+    const flags = currentDigits.map((d, idx) => d === targetDigits[idx]);
+    const count = flags.filter(Boolean).length;
+    return { count, flags, currentDigits, targetDigits };
+  }
+
   /** Separate full-frame render pipeline. */
   render() {
     const ctx = this.ctx;
@@ -837,12 +861,14 @@ export class Game {
     const state = this.stateManager.getState();
 
     const snapshot = {
+      state,
       level,
       levels: this.levelManager.getAll(),
       alignmentsDone: this.alignmentsDone,
       alignmentsRequired: level.alignmentsRequired,
       challenge: this.orrery.challenge,
       abacusValue: this.abacus.getValue(),
+      balancedColumns: this.getBalancedColumns(),
       integrity: this.player.integrity,
       tideDanger: this.tide.getDangerRatio(),
       syzygy: this.orrery.syzygy,
@@ -859,6 +885,8 @@ export class Game {
       gameOverReason: this.gameOverReason,
       gameOverTitle: this.gameOverTitle,
     };
+
+    this.ui.syncDOMHUD(state, snapshot);
 
     if (state === GameState.MENU) {
       this._drawMenuScene(ctx);
