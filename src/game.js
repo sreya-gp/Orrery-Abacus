@@ -901,13 +901,14 @@ export class Game {
     this.wasMatched = isMatched;
 
     this.orrery.update(dt);
+    this.tide.update(dt, this.orrery.syzygy);
     const restriction = this.orrery.getRestrictionStatus();
     this.abacus.setRestrictions({
       restricted: restriction.restrictedColumns,
       warned: restriction.warnedColumns,
+      resistance: this.tide.getBeadResistance(this.abacus.columnCount),
     });
 
-    this.tide.update(dt, this.orrery.syzygy);
     this.abacus.update(dt, isMatched);
 
     const allPlatforms = [...level.platforms, ...this.tide.getBuoyPlatforms()];
@@ -1131,6 +1132,7 @@ export class Game {
       balancedColumns: this.getBalancedColumns(),
       integrity: this.player.integrity,
       tideDanger: this.tide.getDangerRatio(),
+      tideStatus: this.tide.getTideStatus(),
       syzygy: this.orrery.syzygy,
       score: this.score,
       lastLevelBonus: this.lastLevelBonus,
@@ -1201,7 +1203,8 @@ export class Game {
     // 9. Dedicated Abacus Bay with per-column target values
     this.abacus.draw(
       ctx,
-      this.orrery.challenge.columnTargets ?? this.orrery.challenge.targetValue
+      this.orrery.challenge.columnTargets ?? this.orrery.challenge.targetValue,
+      this.tide.tideState
     );
 
     // 10. Particle Bursts & Floating Popups

@@ -422,6 +422,24 @@ body.hud-active #canvas-frame {
   color: #ffd0d7;
 }
 
+.hud-tide-badge.is-ebb {
+  border-color: #3b82f6;
+  background: rgba(23, 52, 114, 0.72);
+  color: #bfdbfe;
+}
+
+.hud-tide-badge.is-flood {
+  border-color: #2dd4bf;
+  background: rgba(15, 88, 84, 0.72);
+  color: #ccfbf1;
+}
+
+.hud-tide-badge.is-tide-warn {
+  border-color: #fbbf24;
+  background: rgba(110, 72, 16, 0.75);
+  color: #fef08a;
+}
+
 .hud-meter-track {
   height: 8px;
   border-radius: 999px;

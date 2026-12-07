@@ -139,22 +139,40 @@ export class UIManager {
       dom.currentVal.classList.toggle("is-matched", isMatched);
     }
 
-    // Tide Status Indicator (reserved placeholder in Level I; active in later levels)
+    // Tide Status Indicator (EBB blue / FLOOD turquoise + reversal countdown & warning)
     if (dom.tideBadge && dom.tideFill && dom.tideNote) {
+      const ts = snapshot.tideStatus;
       if (level.id === 1) {
         dom.tideBadge.textContent = "RESERVED FOR LATER LEVELS";
         dom.tideBadge.className = "hud-tide-badge is-reserved";
         dom.tideFill.style.width = "12%";
-        dom.tideNote.textContent = "Surge hazard activates in Level II+.";
+        dom.tideFill.style.background = "";
+        dom.tideNote.textContent = "Tidal mechanics activate in advanced levels.";
+      } else if (!ts || !ts.enabled) {
+        dom.tideBadge.textContent = "OBSERVATORY CALM";
+        dom.tideBadge.className = "hud-tide-badge is-active";
+        dom.tideFill.style.width = "18%";
+        dom.tideFill.style.background = "";
+        dom.tideNote.textContent = "Focus on planetary arms and rail timing.";
       } else {
-        const pctTide = Math.round((tideDanger || 0) * 100);
-        const isSurge = syzygy > 0.72;
-        dom.tideBadge.textContent = isSurge ? "SYZYGY SURGE!" : `ACTIVE · ${pctTide}%`;
-        dom.tideBadge.className = `hud-tide-badge ${isSurge ? "is-surge" : "is-active"}`;
-        dom.tideFill.style.width = `${pctTide}%`;
-        dom.tideNote.textContent = isSurge
-          ? "Lunar alignment accelerating tidal rise!"
-          : "Ride brass buoys or lock harmony to calm the sea.";
+        const isEbb = ts.state === "EBB";
+        const arrow = isEbb ? "→" : "←";
+        const pctCycle = Math.round(ts.progress * 100);
+        if (ts.warningActive) {
+          dom.tideBadge.textContent = `${ts.state} ${arrow} REVERSING (${ts.countdown.toFixed(1)}s)`;
+          dom.tideBadge.className = "hud-tide-badge is-tide-warn";
+          dom.tideNote.textContent = `Reversing to ${ts.nextState} shortly — prepare alternating rails.`;
+        } else {
+          dom.tideBadge.textContent = `${ts.state} ${arrow} · NEXT ${ts.countdown.toFixed(1)}s`;
+          dom.tideBadge.className = `hud-tide-badge ${isEbb ? "is-ebb" : "is-flood"}`;
+          dom.tideNote.textContent = isEbb
+            ? "Blue current → adds gentle resistance on odd columns I, III, V..."
+            : "Turquoise current ← adds gentle resistance on columns II, IV, VI...";
+        }
+        dom.tideFill.style.width = `${pctCycle}%`;
+        dom.tideFill.style.background = isEbb
+          ? "linear-gradient(90deg, #1d4ed8, #60a5fa)"
+          : "linear-gradient(90deg, #0f766e, #2dd4bf)";
       }
     }
 

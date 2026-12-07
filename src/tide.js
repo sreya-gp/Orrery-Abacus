@@ -12,6 +12,15 @@ export class TideSystem {
     this.buoys = [];
     this.bubbles = [];
     this.splashRings = [];
+    this.tideState = null;
+    this.ebbDuration = 12;
+    this.floodDuration = 12;
+    this.warningTime = 3.0;
+    this.ebbResistance = 0.62;
+    this.floodResistance = 0.58;
+    this.tideTimer = 12;
+    this.tideDuration = 12;
+    this.cycleMultiplier = 1;
   }
 
   reset(levelConfig) {
@@ -22,6 +31,17 @@ export class TideSystem {
     this.maxY = 696;
     this.phase = 0;
     this.syzygyMultiplier = 1;
+    this.cycleMultiplier = 1;
+
+    const cycle = levelConfig.tideCycle || {};
+    this.ebbDuration = cycle.ebbDuration ?? 12;
+    this.floodDuration = cycle.floodDuration ?? 12;
+    this.warningTime = cycle.warningTime ?? 3.0;
+    this.ebbResistance = cycle.ebbResistance ?? 0.62;
+    this.floodResistance = cycle.floodResistance ?? 0.58;
+    this.tideState = this.disabled ? null : (cycle.initialState || "EBB");
+    this.tideDuration = this.tideState === "FLOOD" ? this.floodDuration : this.ebbDuration;
+    this.tideTimer = this.tideDuration;
 
     this.buoys = this.disabled
       ? []
@@ -73,17 +93,75 @@ export class TideSystem {
     return Math.max(0, Math.min(1, (this.maxY - this.currentY) / span));
   }
 
+  setCycleMultiplier(mult = 1) {
+    this.cycleMultiplier = Math.max(0.5, mult);
+  }
+
+  getTideStatus() {
+    if (this.disabled || !this.tideState) {
+      return {
+        enabled: false,
+        state: null,
+        countdown: 0,
+        duration: 1,
+        progress: 0,
+        warningActive: false,
+        nextState: null,
+        flowDirection: 0,
+      };
+    }
+    const duration = Math.max(0.1, this.tideDuration);
+    const countdown = Math.max(0, this.tideTimer);
+    return {
+      enabled: true,
+      state: this.tideState,
+      countdown,
+      duration,
+      progress: Math.max(0, Math.min(1, 1 - countdown / duration)),
+      warningActive: countdown <= this.warningTime,
+      nextState: this.tideState === "EBB" ? "FLOOD" : "EBB",
+      flowDirection: this.tideState === "EBB" ? 1 : -1,
+    };
+  }
+
+  getBeadResistance(columnCount) {
+    if (this.disabled || !this.tideState || !columnCount) return null;
+    const isEbb = this.tideState === "EBB";
+    const dragFactor = isEbb ? this.ebbResistance : this.floodResistance;
+    return Array.from({ length: columnCount }, (_, idx) => {
+      const affected = isEbb ? idx % 2 === 0 : idx % 2 === 1;
+      return affected ? dragFactor : 1;
+    });
+  }
+
   getBuoyPlatforms() {
     return this.buoys;
   }
 
   update(dt, orrerySyzygy = 0) {
     if (this.disabled) return;
-    this.phase += dt;
+    const flowDir = this.tideState === "FLOOD" ? -1 : 1;
+    this.phase += dt * flowDir;
+
+    // Alternating EBB / FLOOD timer
+    this.tideTimer -= dt * this.cycleMultiplier;
+    if (this.tideTimer <= 0) {
+      this.tideState = this.tideState === "EBB" ? "FLOOD" : "EBB";
+      this.tideDuration = this.tideState === "FLOOD" ? this.floodDuration : this.ebbDuration;
+      this.tideTimer = this.tideDuration;
+      this.splashRings.push({
+        x: 432,
+        y: Math.min(688, this.currentY),
+        radius: 26,
+        alpha: 0.9,
+      });
+    }
+
     this.syzygyMultiplier = 1 + orrerySyzygy * 0.85;
+    const tideSlope = this.tideState === "FLOOD" ? 1.0 : -0.35;
     this.currentY = Math.max(
       this.minY,
-      this.currentY - this.baseRiseSpeed * this.syzygyMultiplier * dt
+      Math.min(this.maxY, this.currentY - this.baseRiseSpeed * this.syzygyMultiplier * tideSlope * dt)
     );
 
     for (const buoy of this.buoys) {
@@ -96,7 +174,9 @@ export class TideSystem {
     for (let i = 0; i < this.bubbles.length; i++) {
       const b = this.bubbles[i];
       b.y -= b.speed * dt;
-      b.x += Math.sin(this.phase * 2 + i) * 8 * dt;
+      b.x += (flowDir * 28 + Math.sin(this.phase * 2 + i) * 8) * dt;
+      if (b.x < 32) b.x = 824;
+      if (b.x > 826) b.x = 34;
       if (b.y < this.currentY + 4) {
         this.bubbles[i] = this._spawnBubble(false);
       }
@@ -119,7 +199,11 @@ export class TideSystem {
     ctx.rect(chamberLeft, 72, chamberRight - chamberLeft, height - 72);
     ctx.clip();
 
-    // Back wave layer
+    const isEbb = this.tideState !== "FLOOD";
+    const status = this.getTideStatus();
+    const flowDir = isEbb ? 1 : -1;
+
+    // Back wave layer (Blue for EBB, Turquoise for FLOOD)
     ctx.beginPath();
     ctx.moveTo(chamberLeft, height);
     for (let x = chamberLeft; x <= chamberRight; x += 20) {
@@ -132,13 +216,13 @@ export class TideSystem {
     }
     ctx.lineTo(chamberRight, height);
     ctx.closePath();
-    ctx.fillStyle = "rgba(32, 108, 146, 0.36)";
+    ctx.fillStyle = isEbb ? "rgba(37, 99, 235, 0.34)" : "rgba(20, 184, 166, 0.34)";
     ctx.fill();
 
-    // Front wave layer with deep astral teal-to-indigo gradient
+    // Front wave layer
     const grad = ctx.createLinearGradient(0, this.currentY - 12, 0, height);
-    grad.addColorStop(0, "rgba(61, 224, 208, 0.58)");
-    grad.addColorStop(0.24, "rgba(22, 92, 128, 0.72)");
+    grad.addColorStop(0, isEbb ? "rgba(96, 165, 250, 0.58)" : "rgba(45, 212, 191, 0.62)");
+    grad.addColorStop(0.28, isEbb ? "rgba(29, 78, 216, 0.7)" : "rgba(15, 118, 110, 0.72)");
     grad.addColorStop(1, "rgba(8, 16, 44, 0.92)");
 
     ctx.beginPath();
@@ -158,9 +242,33 @@ export class TideSystem {
       if (x === chamberLeft) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = "rgba(170, 252, 244, 0.88)";
+    ctx.strokeStyle = isEbb ? "rgba(147, 197, 253, 0.92)" : "rgba(153, 246, 228, 0.92)";
     ctx.lineWidth = 2.4;
     ctx.stroke();
+
+    // Animated directional current chevrons along the water body
+    const span = chamberRight - chamberLeft;
+    const drift = ((this.phase * 48) % 110 + 110) % 110;
+    const bandY = Math.min(height - 20, this.currentY + 26);
+    ctx.save();
+    ctx.strokeStyle = status.warningActive
+      ? "rgba(255, 224, 130, 0.82)"
+      : isEbb
+        ? "rgba(147, 197, 253, 0.65)"
+        : "rgba(94, 234, 212, 0.68)";
+    ctx.lineWidth = 2;
+    for (let x = chamberLeft + 24; x < chamberRight - 24; x += 110) {
+      const cx = chamberLeft + ((x - chamberLeft + drift) % span);
+      ctx.beginPath();
+      ctx.moveTo(cx - 10 * flowDir, bandY - 5);
+      ctx.lineTo(cx, bandY);
+      ctx.lineTo(cx - 10 * flowDir, bandY + 5);
+      ctx.moveTo(cx - 2 * flowDir, bandY - 5);
+      ctx.lineTo(cx + 8 * flowDir, bandY);
+      ctx.lineTo(cx - 2 * flowDir, bandY + 5);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     // Bioluminescent bubbles
     for (const b of this.bubbles) {
@@ -214,13 +322,17 @@ export class TideSystem {
 
     // Top Syzygy / Tide Beacon Gem
     const gemCy = y + 16;
+    const isEbb = this.tideState === "EBB";
+    const tideStatus = this.getTideStatus();
     ctx.beginPath();
     ctx.arc(x + w / 2, gemCy, 7, 0, Math.PI * 2);
-    ctx.fillStyle = isSurge
-      ? "#ff6b7d"
-      : danger > 0.65
+    ctx.fillStyle = this.disabled
+      ? "#6e5c3e"
+      : tideStatus.warningActive
         ? "#ffcf5c"
-        : "#3de0d0";
+        : isEbb
+          ? "#3b82f6"
+          : "#2dd4bf";
     ctx.fill();
     ctx.strokeStyle = "#fff1c7";
     ctx.lineWidth = 1.2;
@@ -236,11 +348,17 @@ export class TideSystem {
     ctx.stroke();
 
     // Liquid height inside sight tube
-    const fillH = Math.max(8, tubeH * danger);
+    const fillH = Math.max(8, tubeH * (this.disabled ? 0.08 : danger));
     const fillY = tubeTop + tubeH - fillH;
     const liqGrad = ctx.createLinearGradient(0, fillY, 0, tubeTop + tubeH);
-    liqGrad.addColorStop(0, danger > 0.7 ? "#ff7a8b" : "#7bf5eb");
-    liqGrad.addColorStop(0.35, danger > 0.7 ? "#b6344b" : "#249ca6");
+    liqGrad.addColorStop(
+      0,
+      this.disabled ? "#475569" : isEbb ? "#60a5fa" : "#5eead4"
+    );
+    liqGrad.addColorStop(
+      0.35,
+      this.disabled ? "#1e293b" : isEbb ? "#2563eb" : "#0d9488"
+    );
     liqGrad.addColorStop(1, "#0d2e4a");
 
     ctx.save();
@@ -279,11 +397,11 @@ export class TideSystem {
     ctx.fill();
 
     // Vertical label at bottom
-    ctx.fillStyle = "#f0d394";
+    ctx.fillStyle = this.disabled ? "#9f8a64" : isEbb ? "#93c5fd" : "#5eead4";
     ctx.font = "bold 9px 'Trebuchet MS', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("TIDE", x + w / 2, y + h - 11);
+    ctx.fillText(this.disabled ? "CALM" : isEbb ? "EBB" : "FLD", x + w / 2, y + h - 11);
 
     ctx.restore();
   }
