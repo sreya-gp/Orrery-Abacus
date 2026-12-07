@@ -444,6 +444,42 @@ body.hud-active #canvas-frame {
   color: var(--text-muted);
 }
 
+/* Retrograde Indicator */
+.hud-retro-badge {
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  border: 1px solid rgba(207, 162, 82, 0.35);
+  background: rgba(24, 24, 54, 0.78);
+  color: var(--brass-light);
+}
+
+.hud-retro-badge.is-nominal {
+  border-color: rgba(207, 162, 82, 0.45);
+  color: #f2d699;
+}
+
+.hud-retro-badge.is-retrograde {
+  border-color: #c084fc;
+  background: rgba(74, 30, 118, 0.65);
+  color: #f3e8ff;
+}
+
+.hud-retro-badge.is-warning {
+  border-color: #fbbf24;
+  background: rgba(102, 64, 16, 0.7);
+  color: #fef08a;
+}
+
+.hud-retro-arms {
+  font-size: 0.71rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
 /* BOTTOM BAR */
 #hud-bottom {
   grid-area: bottom;

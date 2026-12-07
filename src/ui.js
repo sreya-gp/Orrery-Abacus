@@ -36,6 +36,8 @@ export class UIManager {
       tideBadge: document.getElementById("hud-tide-badge"),
       tideFill: document.getElementById("hud-tide-fill"),
       tideNote: document.getElementById("hud-tide-note"),
+      retroBadge: document.getElementById("hud-retro-badge"),
+      retroArms: document.getElementById("hud-retro-arms"),
       progressText: document.getElementById("hud-progress-text"),
       progressFill: document.getElementById("hud-progress-fill"),
       progressTrack: document.querySelector(".hud-progress-track"),
@@ -153,6 +155,34 @@ export class UIManager {
         dom.tideNote.textContent = isSurge
           ? "Lunar alignment accelerating tidal rise!"
           : "Ride brass buoys or lock harmony to calm the sea.";
+      }
+    }
+
+    // Retrograde Indicator (arm directions & reversal warnings)
+    if (dom.retroBadge && dom.retroArms) {
+      const retro = snapshot.retrogradeStatus;
+      if (!retro || retro.arms.length === 0) {
+        dom.retroBadge.textContent = "STATIONARY";
+        dom.retroBadge.className = "hud-retro-badge is-nominal";
+        dom.retroArms.textContent = "Planetary arms held stationary for calibration.";
+      } else if (retro.warningActive) {
+        dom.retroBadge.textContent = `REVERSAL IN ${retro.minCountdown.toFixed(1)}s`;
+        dom.retroBadge.className = "hud-retro-badge is-warning";
+        dom.retroArms.textContent = retro.arms
+          .map((a) => `${a.name} ${a.direction}${a.isRetrograde ? "(R)" : ""}`)
+          .join(" · ");
+      } else if (retro.anyRetrograde) {
+        dom.retroBadge.textContent = "RETROGRADE ACTIVE";
+        dom.retroBadge.className = "hud-retro-badge is-retrograde";
+        dom.retroArms.textContent = retro.arms
+          .map((a) => `${a.name} ${a.direction}${a.isRetrograde ? "(R)" : ""}`)
+          .join(" · ");
+      } else {
+        dom.retroBadge.textContent = "ORBITS PROGRADE / CCW";
+        dom.retroBadge.className = "hud-retro-badge is-nominal";
+        dom.retroArms.textContent = retro.arms
+          .map((a) => `${a.name} ${a.direction}`)
+          .join(" · ");
       }
     }
 
