@@ -426,6 +426,7 @@ export class Game {
     });
     this.abacus.reset();
     this.abacus.syncTargets(challenge.columnTargets ?? challenge.targetValue);
+    this.abacus.setRestrictions({ restricted: [], warned: [], resistance: null });
     this.player.reset(level.spawn.x, level.spawn.y);
 
     this.motes = [];
@@ -539,6 +540,15 @@ export class Game {
         this.stateManager.setState(GameState.PLAYING);
         return;
       }
+    }
+
+    if (state === GameState.PAUSED) {
+      if (code === "KeyR") {
+        this.audio.playButton();
+        this._loadLevel(this.levelIndex, true);
+        this.stateManager.setState(GameState.PLAYING);
+      }
+      return;
     }
 
     if (state === GameState.MENU) {
@@ -890,6 +900,9 @@ export class Game {
       case "pause_menu":
       case "gameover_menu":
       case "victory_menu":
+        this.levelBaseScore = 0;
+        this.score = 0;
+        this.displayScore = 0;
         this._loadLevel(0, false);
         this.menuScreen = "HOME";
         this.ui.triggerTransition();
