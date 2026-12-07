@@ -133,6 +133,17 @@ export class Game {
     this.prevTideState = null;
     this.prevTimerSec = 999;
     this.armTickTimer = 0;
+    this.errorFlash = 0;
+    this.retroFlash = 0;
+    this.tideFlash = 0;
+    this.ambientDust = Array.from({ length: 24 }, () => ({
+      x: 34 + Math.random() * 800,
+      y: 84 + Math.random() * 610,
+      r: 0.9 + Math.random() * 1.6,
+      vy: 9 + Math.random() * 14,
+      phase: Math.random() * Math.PI * 2,
+      tint: Math.random() < 0.55 ? "#ffe58f" : "#7bf5eb",
+    }));
     this.wasMatched = false;
     this.levelCompleted = false;
     this.completionTime = 0;
@@ -404,6 +415,9 @@ export class Game {
     this.victorySequenceActive = false;
     this.victorySequenceTimer = 0;
     this.armTickTimer = 0;
+    this.errorFlash = 0;
+    this.retroFlash = 0;
+    this.tideFlash = 0;
     this.prevRetroMask = "";
     this.prevTideState = null;
     this.prevTimerSec = Math.ceil(level.timeLimit ?? 120);
@@ -744,7 +758,14 @@ export class Game {
     this.mistakes += 1;
     this.adjustmentStreak = 0;
     this.score = Math.max(this.levelBaseScore, this.score - 50);
+    this.errorFlash = 1.0;
     this.audio.playIncorrectAdjustment();
+    this._emitBurst(
+      this.abacus.bounds.x + this.abacus.bounds.w / 2,
+      this.abacus.bounds.y + 110,
+      "#ff5a6e",
+      12
+    );
     this._addPopup(
       this.abacus.bounds.x + this.abacus.bounds.w / 2,
       this.abacus.bounds.y + 18,
@@ -1033,13 +1054,18 @@ export class Game {
       const wasBal = Boolean(this.prevBalancedFlags[idx]);
       if (col.balanced && !wasBal) {
         this.audio.playColumnAligned(this.adjustmentStreak + 1);
+        const colX =
+          this.abacus.bounds.x +
+          38 +
+          ((idx + 0.5) / Math.max(1, balanceSummary.columns.length)) *
+            (this.abacus.bounds.w - 76);
+        this._emitBurst(colX, this.abacus.bounds.y + 195, "#ffe58f", 14);
         if (!this.rewardedColumns[idx]) {
           this.rewardedColumns[idx] = true;
           this.adjustmentStreak += 1;
           const streakBonus = Math.min(4, Math.max(0, this.adjustmentStreak - 1)) * 35;
           const pts = 150 + streakBonus;
           this.score += pts;
-          const colX = this.abacus.bounds.x + 48 + idx * 42;
           const label = this.adjustmentStreak > 1 ? `+${pts} STREAK ×${this.adjustmentStreak}` : `+${pts} BALANCED`;
           this._addPopup(colX, this.abacus.bounds.y + 44, label, "#8effd4");
         }
@@ -1104,6 +1130,8 @@ export class Game {
         .join("");
       if (this.prevRetroMask && retroMask !== this.prevRetroMask) {
         this.audio.playRetrogradeReversal();
+        this.retroFlash = 1.0;
+        this._emitBurst(432, 296, "#c084fc", 16);
       }
       this.prevRetroMask = retroMask;
     }
@@ -1111,6 +1139,13 @@ export class Game {
     if (!level.disableTide && this.tide.tideState && this.tide.tideState !== this.prevTideState) {
       if (this.prevTideState) {
         this.audio.playTideReversal(this.tide.tideState);
+        this.tideFlash = 1.0;
+        this._emitBurst(
+          432,
+          Math.min(660, this.tide.currentY),
+          this.tide.tideState === "EBB" ? "#60a5fa" : "#2dd4bf",
+          18
+        );
       }
       this.prevTideState = this.tide.tideState;
     }
@@ -1298,6 +1333,22 @@ export class Game {
   }
 
   _updateEffects(dt) {
+    if (this.errorFlash > 0) this.errorFlash = Math.max(0, this.errorFlash - dt * 3.2);
+    if (this.retroFlash > 0) this.retroFlash = Math.max(0, this.retroFlash - dt * 1.4);
+    if (this.tideFlash > 0) this.tideFlash = Math.max(0, this.tideFlash - dt * 1.5);
+
+    if (Array.isArray(this.ambientDust)) {
+      for (const d of this.ambientDust) {
+        d.phase += dt * 1.8;
+        d.y -= d.vy * dt;
+        d.x += Math.sin(d.phase) * 7 * dt;
+        if (d.y < 80) {
+          d.y = 685;
+          d.x = 34 + Math.random() * 800;
+        }
+      }
+    }
+
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.x += p.vx * dt;
@@ -1806,7 +1857,9 @@ export class Game {
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(angle);
-    ctx.globalAlpha = 0.42;
+    ctx.globalAlpha = 0.44;
+    ctx.shadowColor = style === "copper" ? "rgba(232, 152, 109, 0.32)" : "rgba(248, 212, 128, 0.35)";
+    ctx.shadowBlur = 8;
 
     const fill = style === "copper" ? "#9e5330" : "#9c7834";
     const stroke = style === "copper" ? "#e8986d" : "#ebd092";
@@ -2167,6 +2220,50 @@ export class Game {
 
   _drawEffects(ctx) {
     ctx.save();
+    // Subtle celestial observatory ambient stardust
+    if (Array.isArray(this.ambientDust)) {
+      for (const d of this.ambientDust) {
+        ctx.globalAlpha = 0.16 + 0.14 * Math.sin(d.phase);
+        ctx.fillStyle = d.tint;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Retrograde reversal shimmering orbital wave
+    if (this.retroFlash > 0) {
+      const r = 65 + (1 - this.retroFlash) * 195;
+      ctx.globalAlpha = this.retroFlash * 0.65;
+      ctx.strokeStyle = "#c084fc";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(432, 296, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Tide reversal crest glow wave
+    if (this.tideFlash > 0) {
+      ctx.globalAlpha = this.tideFlash * 0.5;
+      ctx.strokeStyle = this.tide.tideState === "EBB" ? "#60a5fa" : "#2dd4bf";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(24, this.tide.currentY);
+      ctx.lineTo(840, this.tide.currentY);
+      ctx.stroke();
+    }
+
+    // Red warning glow around Abacus Bay on incorrect action
+    if (this.errorFlash > 0) {
+      const b = this.abacus.bounds;
+      ctx.globalAlpha = this.errorFlash * 0.48;
+      ctx.strokeStyle = "#ff5a6e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, 14);
+      ctx.stroke();
+    }
+
     for (const p of this.particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;

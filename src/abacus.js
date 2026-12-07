@@ -784,8 +784,13 @@ export class Abacus {
           this.dragState.rod === r &&
           this.dragState.bead === h;
         if (!draggingHeaven) {
+          const prevA = bead.anim;
           const targetH = bead.position >= 0.5 ? 1 : 0;
           bead.anim += (targetH - bead.anim) * ease;
+          const delta = Math.abs(bead.anim - prevA);
+          bead.trail = Math.max((bead.trail || 0) * Math.max(0, 1 - dt * 12), Math.min(1, delta * 14));
+        } else {
+          bead.trail = 0.75;
         }
       });
 
@@ -798,8 +803,13 @@ export class Abacus {
           this.dragState.rod === r &&
           this.dragState.bead === b;
         if (!draggingEarth) {
+          const prevA = bead.anim;
           const targetE = bead.position >= 0.5 ? 1 : 0;
           bead.anim += (targetE - bead.anim) * ease;
+          const delta = Math.abs(bead.anim - prevA);
+          bead.trail = Math.max((bead.trail || 0) * Math.max(0, 1 - dt * 12), Math.min(1, delta * 14));
+        } else {
+          bead.trail = 0.75;
         }
       });
     }
@@ -999,6 +1009,15 @@ export class Abacus {
       const hBeads = this._getHeavenBeads(r);
       for (let h = 0; h < hBeads.length; h++) {
         const hRect = this._getHeavenBeadRect(r, h, layout, true);
+        if ((hBeads[h].trail || 0) > 0.08) {
+          ctx.save();
+          ctx.globalAlpha = hBeads[h].trail * 0.35;
+          ctx.fillStyle = "#ffe58f";
+          ctx.beginPath();
+          ctx.roundRect(hRect.x + 6, hRect.y - 10, hRect.w - 12, hRect.h + 20, 6);
+          ctx.fill();
+          ctx.restore();
+        }
         const hHover =
           this.hoverTarget &&
           this.hoverTarget.type === "heaven" &&
@@ -1025,6 +1044,15 @@ export class Abacus {
       const eBeads = this._getEarthBeads(r);
       for (let b = 0; b < eBeads.length; b++) {
         const eRect = this._getEarthBeadRect(r, b, layout, true);
+        if ((eBeads[b].trail || 0) > 0.08) {
+          ctx.save();
+          ctx.globalAlpha = eBeads[b].trail * 0.35;
+          ctx.fillStyle = "#7bf5eb";
+          ctx.beginPath();
+          ctx.roundRect(eRect.x + 6, eRect.y - 10, eRect.w - 12, eRect.h + 20, 6);
+          ctx.fill();
+          ctx.restore();
+        }
         const isActive = eBeads[b].position >= 0.5;
         const eHover =
           this.hoverTarget &&
