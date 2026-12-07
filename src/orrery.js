@@ -12,14 +12,20 @@ export function createPlanetaryArm(config = {}) {
     hasGear: Boolean(ep.hasGear),
   }));
 
+  const initialSpeed = config.speed ?? 0.4;
   return {
     name: config.name ?? "Arm",
     orbitRadius: config.orbitRadius ?? 100,
     radius: config.radius ?? 12,
     angle: config.angle ?? 0,
-    baseSpeed: config.speed ?? 0.4,
-    speed: config.speed ?? 0.4,
-    targetSpeed: config.speed ?? 0.4,
+    baseSpeed: initialSpeed,
+    speed: initialSpeed,
+    targetSpeed: initialSpeed,
+    initialDirection: initialSpeed >= 0 ? 1 : -1,
+    retrogradeInterval: config.retrogradeInterval ?? null,
+    retrogradeWarningTime: config.retrogradeWarningTime ?? 2.6,
+    retrogradeTimer: config.retrogradeInterval ?? 0,
+    isRetrograde: false,
     color: config.color ?? "#f4c86e",
     glow: config.glow ?? "rgba(244, 200, 110, 0.5)",
     armStyle: config.armStyle ?? "single",
@@ -228,6 +234,43 @@ export class OrrerySystem {
     };
   }
 
+  /** Return retrograde status, warnings, and per-arm rotation direction (CW/CCW). */
+  getRetrogradeStatus() {
+    let anyRetrograde = false;
+    let warningActive = false;
+    let minCountdown = Infinity;
+
+    const arms = this.bodies.map((b) => {
+      const hasRetro = Boolean(b.retrogradeInterval && b.retrogradeInterval > 0);
+      const warning = hasRetro && b.retrogradeTimer <= b.retrogradeWarningTime;
+      if (b.isRetrograde) anyRetrograde = true;
+      if (warning) warningActive = true;
+      if (hasRetro) minCountdown = Math.min(minCountdown, b.retrogradeTimer);
+      return {
+        name: b.name,
+        direction: b.speed >= 0 ? "CW" : "CCW",
+        isRetrograde: Boolean(b.isRetrograde),
+        warning,
+        countdown: hasRetro ? Math.max(0, b.retrogradeTimer) : null,
+      };
+    });
+
+    return {
+      anyRetrograde,
+      warningActive,
+      minCountdown: Number.isFinite(minCountdown) ? minCountdown : null,
+      arms,
+    };
+  }
+
+  /** Set external speed multiplier (used in multi-phase levels). */
+  setSpeedMultiplier(mult = 1) {
+    for (const body of this.bodies) {
+      const sign = body.targetSpeed >= 0 ? 1 : -1;
+      body.targetSpeed = sign * Math.abs(body.baseSpeed) * mult;
+    }
+  }
+
   setChallenge(challenge) {
     this.challenge = challenge;
     this.bodies.forEach((b, idx) => {
@@ -252,10 +295,23 @@ export class OrrerySystem {
 
     this.time += dt;
     for (const body of this.bodies) {
+      if (!this.stationary && body.retrogradeInterval && body.retrogradeInterval > 0) {
+        body.retrogradeTimer -= dt;
+        if (body.retrogradeTimer <= 0) {
+          body.targetSpeed = -body.targetSpeed;
+          body.isRetrograde = !body.isRetrograde;
+          body.retrogradeTimer = body.retrogradeInterval;
+        }
+      }
+
+      // Smoothly animate direction reversals
+      body.speed += (body.targetSpeed - body.speed) * Math.min(1, dt * 4.2);
       body.angle = (body.angle + body.speed * dt) % (Math.PI * 2);
+
       if (Array.isArray(body.epicycles)) {
+        const epDir = body.speed >= 0 ? 1 : -1;
         for (const ep of body.epicycles) {
-          ep.angle = (ep.angle + ep.speed * dt) % (Math.PI * 2);
+          ep.angle = (ep.angle + Math.abs(ep.speed) * (ep.speed >= 0 ? epDir : -epDir) * dt) % (Math.PI * 2);
         }
       }
     }
@@ -441,7 +497,19 @@ export class OrrerySystem {
       this._drawCopperArm(ctx, cx, cy, body);
     }
 
-    // Syzygy Tide Resonance Ring
+    // Syzygy Tide Resonance Ring + Retrograde Warning Halo
+    const retro = this.getRetrogradeStatus();
+    if (retro.warningActive) {
+      const pulse = 0.5 + Math.sin(this.time * 10) * 0.45;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(217, 152, 255, ${0.45 + pulse * 0.4})`;
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     if (this.syzygy > 0.65) {
       const pulse = (this.syzygy - 0.65) / 0.35;
       ctx.beginPath();

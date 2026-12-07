@@ -1140,6 +1140,7 @@ export class Game {
       maxMistakes: this.maxMistakes,
       unlockedLevel: this.unlockedLevel,
       restrictionStatus: this.orrery.getRestrictionStatus(),
+      retrogradeStatus: this.orrery.getRetrogradeStatus(),
       muted: this.audio.isMuted(),
       volume: this.audio.getVolume(),
       clockTime: this.clockTime,
@@ -1691,6 +1692,7 @@ export class Game {
     const w = 728;
     const h = 142;
     const restrict = this.orrery.getRestrictionStatus();
+    const retro = this.orrery.getRetrogradeStatus();
 
     ctx.save();
     ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
@@ -1703,7 +1705,9 @@ export class Game {
       ? "#ff6b7d"
       : restrict.warningLabels.length
         ? "#ffcf5c"
-        : "#cfa252";
+        : retro.warningActive
+          ? "#c084fc"
+          : "#cfa252";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 14);
@@ -1744,7 +1748,25 @@ export class Game {
           ? "#ffdf78"
           : "#8effd4";
     ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
-    ctx.fillText(statusLine, x + 22, y + 106);
+    ctx.fillText(statusLine, x + 22, y + 100);
+
+    if (retro.arms.length > 0) {
+      const armSummary = retro.arms
+        .map((a) => `${a.name} ${a.direction}${a.isRetrograde ? "(R)" : ""}`)
+        .join(" · ");
+      const retroLine = retro.warningActive
+        ? `RETROGRADE REVERSAL IMMINENT (${retro.minCountdown.toFixed(1)}s) · ${armSummary}`
+        : retro.anyRetrograde
+          ? `RETROGRADE ACTIVE · ${armSummary}`
+          : `ORBIT DIRECTIONS: ${armSummary}`;
+      ctx.fillStyle = retro.warningActive
+        ? "#e9d5ff"
+        : retro.anyRetrograde
+          ? "#c084fc"
+          : "rgba(216, 200, 168, 0.85)";
+      ctx.font = "bold 11.5px 'Trebuchet MS', sans-serif";
+      ctx.fillText(retroLine, x + 22, y + 124);
+    }
 
     if (this.maxMistakes !== null) {
       ctx.textAlign = "right";
