@@ -121,6 +121,9 @@ export class Game {
     this.score = 0;
     this.lastLevelBonus = 0;
     this.wasMatched = false;
+    this.levelCompleted = false;
+    this.completionTime = 0;
+    this.earnedStars = 0;
     this.clockTime = 0;
     this.timeRemaining = this.levelManager.getLevel(0).timeLimit;
     this.gameOverReason = "BRASS INTEGRITY DEPLETED";
@@ -329,6 +332,9 @@ export class Game {
     const level = this.getCurrentLevel();
     this.alignmentsDone = 0;
     this.wasMatched = false;
+    this.levelCompleted = false;
+    this.completionTime = 0;
+    this.earnedStars = 0;
     this.timeRemaining = level.timeLimit ?? 160;
     this.gameOverReason = "BRASS INTEGRITY DEPLETED";
     this.gameOverTitle = "SUBMERGED IN TIDE";
@@ -493,7 +499,12 @@ export class Game {
     }
 
     // Strict pause/overlay guard: block all gameplay input unless PLAYING
-    if (state !== GameState.PLAYING) return;
+    if (state === GameState.LEVEL_COMPLETE || state === GameState.VICTORY) {
+      this._updateEffects(dt);
+      return;
+    }
+
+    if (state !== GameState.PLAYING || this.levelCompleted) return;
 
     // Player movement (W = Jump, S = Drop, A/D handled via InputManager)
     if (code === "KeyW") {
@@ -744,6 +755,7 @@ export class Game {
         this._advanceToNextLevel();
         break;
       case "retry_level":
+      case "replay_level":
         this._loadLevel(this.levelIndex, true);
         this.stateManager.setState(GameState.PLAYING);
         break;
@@ -789,7 +801,12 @@ export class Game {
       return;
     }
 
-    if (state !== GameState.PLAYING) return;
+    if (state === GameState.LEVEL_COMPLETE || state === GameState.VICTORY) {
+      this._updateEffects(dt);
+      return;
+    }
+
+    if (state !== GameState.PLAYING || this.levelCompleted) return;
 
     const level = this.getCurrentLevel();
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
@@ -878,6 +895,7 @@ export class Game {
   }
 
   _lockCurrentAlignment() {
+    if (this.levelCompleted || !this.stateManager.is(GameState.PLAYING)) return;
     const level = this.getCurrentLevel();
     this.alignmentsDone += 1;
     this.wasMatched = false;
@@ -890,12 +908,18 @@ export class Game {
     this.player.heal(15);
     this.abacus.reset();
 
-    const cx = level.lockPad.x + level.lockPad.w / 2;
-    const cy = level.lockPad.y - 20;
-    this._emitBurst(cx, cy, "#ffe58f", 24);
+    const cx = level.isTutorialAlignment ? 432 : level.lockPad.x + level.lockPad.w / 2;
+    const cy = level.isTutorialAlignment ? 256 : level.lockPad.y - 20;
+    this._emitBurst(cx, cy, "#ffe58f", 28);
     this._addPopup(cx, cy - 20, `ALIGNED! +${chimeScore}`, "#8effd4");
 
     if (this.alignmentsDone >= level.alignmentsRequired) {
+      this.levelCompleted = true;
+      const totalLimit = level.timeLimit ?? 120;
+      this.completionTime = Math.max(0, totalLimit - this.timeRemaining);
+      const timeRatio = this.timeRemaining / Math.max(1, totalLimit);
+      this.earnedStars = timeRatio >= 0.55 ? 3 : timeRatio >= 0.25 ? 2 : 1;
+
       const timeBonus = Math.round(this.timeRemaining * 3);
       const levelBonus = 500 + Math.round(this.player.integrity * 3) + timeBonus;
       this.lastLevelBonus = levelBonus;
@@ -1026,6 +1050,8 @@ export class Game {
       syzygy: this.orrery.syzygy,
       score: this.score,
       lastLevelBonus: this.lastLevelBonus,
+      completionTime: this.completionTime,
+      earnedStars: this.earnedStars,
       muted: this.audio.isMuted(),
       volume: this.audio.getVolume(),
       clockTime: this.clockTime,

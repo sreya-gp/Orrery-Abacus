@@ -1040,32 +1040,92 @@ export class UIManager {
   }
 
   _drawLevelComplete(ctx, snapshot) {
-    const px = 380;
-    const py = 165;
-    const pw = 520;
-    const ph = 390;
+    const px = 360;
+    const py = 148;
+    const pw = 560;
+    const ph = 424;
+
+    // Animated golden completion halo rays behind the card
+    ctx.save();
+    ctx.translate(640, 360);
+    ctx.rotate(this.menuTime * 0.25);
+    for (let i = 0; i < 12; i++) {
+      ctx.rotate((Math.PI * 2) / 12);
+      const rayGrad = ctx.createLinearGradient(0, 0, 0, -330);
+      rayGrad.addColorStop(0, "rgba(255, 226, 130, 0.24)");
+      rayGrad.addColorStop(1, "rgba(255, 226, 130, 0)");
+      ctx.fillStyle = rayGrad;
+      ctx.beginPath();
+      ctx.moveTo(-16, 0);
+      ctx.lineTo(16, 0);
+      ctx.lineTo(36, -330);
+      ctx.lineTo(-36, -330);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
     this._drawPanel(ctx, px, py, pw, ph, "#6effc8");
 
     ctx.textAlign = "center";
     ctx.fillStyle = "#6effc8";
     ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
-    ctx.fillText(`CONJUNCTION ${snapshot.level.roman} COMPLETE`, 640, py + 52);
+    ctx.fillText(`CONJUNCTION ${snapshot.level.roman} COMPLETE`, 640, py + 48);
 
     ctx.fillStyle = "#fff2cf";
     ctx.font = "bold 36px Georgia, serif";
-    ctx.fillText(snapshot.level.name, 640, py + 96);
+    ctx.fillText(snapshot.level.name, 640, py + 90);
 
-    ctx.fillStyle = "rgba(244, 236, 216, 0.88)";
+    // Earned Stars (1..3)
+    const stars = snapshot.earnedStars ?? 1;
+    for (let i = 0; i < 3; i++) {
+      const sx = 582 + i * 58;
+      const sy = py + 144;
+      const earned = i < stars;
+      const pulse = earned ? 1 + Math.sin(this.menuTime * 4 + i * 0.7) * 0.06 : 1;
+      this._drawStarIcon(ctx, sx, sy, 20 * pulse, earned);
+    }
+
+    ctx.fillStyle = "#f2d699";
+    ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
+    ctx.fillText(`EARNED STARS: ${stars} / 3`, 640, py + 180);
+
+    ctx.fillStyle = "rgba(244, 236, 216, 0.9)";
     ctx.font = "17px 'Trebuchet MS', sans-serif";
-    ctx.fillText(`Level Bonus: +${snapshot.lastLevelBonus} pts`, 640, py + 158);
-    ctx.fillText(`Total Score: ${snapshot.score}`, 640, py + 194);
-    ctx.fillText(`Time Remaining: ${this._formatTime(snapshot.timeRemaining)}`, 640, py + 230);
+    ctx.fillText(`Final Score: ${snapshot.score}  (+${snapshot.lastLevelBonus} bonus)`, 640, py + 222);
+    ctx.fillText(`Completion Time: ${this._formatTime(snapshot.completionTime ?? 0)}`, 640, py + 256);
 
     const buttons = [
-      { id: "next_level", x: 485, y: py + 286, w: 310, h: 54, label: "NEXT CONJUNCTION  [ENTER]", primary: true },
+      { id: "next_level", x: px + 44, y: py + 318, w: 226, h: 52, label: "NEXT LEVEL  [ENTER]", primary: true },
+      { id: "replay_level", x: px + pw - 270, y: py + 318, w: 226, h: 52, label: "REPLAY" },
     ];
     this._setButtons(buttons);
     buttons.forEach((b) => this._drawBrassButton(ctx, b, false));
+  }
+
+  _drawStarIcon(ctx, cx, cy, outerR, filled) {
+    const innerR = outerR * 0.45;
+    ctx.save();
+    if (filled) {
+      ctx.shadowColor = "rgba(255, 224, 120, 0.75)";
+      ctx.shadowBlur = 14;
+    }
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      const r = i % 2 === 0 ? outerR : innerR;
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = filled ? "#ffe58f" : "rgba(255, 255, 255, 0.08)";
+    ctx.strokeStyle = filled ? "#fff6d8" : "rgba(212, 175, 106, 0.45)";
+    ctx.lineWidth = 1.8;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawGameOver(ctx, snapshot) {
@@ -1078,19 +1138,19 @@ export class UIManager {
     ctx.textAlign = "center";
     ctx.fillStyle = "#ff7c8b";
     ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
-    ctx.fillText(snapshot.gameOverReason || "BRASS INTEGRITY DEPLETED", 640, py + 52);
+    ctx.fillText(snapshot.gameOverReason || "TIMER EXPIRED", 640, py + 52);
 
     ctx.fillStyle = "#fff2cf";
     ctx.font = "bold 38px Georgia, serif";
-    ctx.fillText(snapshot.gameOverTitle || "SUBMERGED IN TIDE", 640, py + 98);
+    ctx.fillText(snapshot.gameOverTitle || "LEDGER INCOMPLETE", 640, py + 98);
 
     ctx.fillStyle = "rgba(244, 236, 216, 0.84)";
     ctx.font = "16px 'Trebuchet MS', sans-serif";
-    ctx.fillText(`Reached Level ${snapshot.level.roman}: ${snapshot.level.name}`, 640, py + 152);
-    ctx.fillText(`Final Score: ${snapshot.score}`, 640, py + 184);
+    ctx.fillText(`Level ${snapshot.level.roman}: ${snapshot.level.name}`, 640, py + 152);
+    ctx.fillText(`Player Score: ${snapshot.score}`, 640, py + 184);
 
     const buttons = [
-      { id: "retry_level", x: 495, y: py + 224, w: 290, h: 50, label: "RETRY LEVEL  [ENTER]", primary: true },
+      { id: "retry_level", x: 495, y: py + 224, w: 290, h: 50, label: "TRY AGAIN  [ENTER]", primary: true },
       { id: "gameover_menu", x: 495, y: py + 288, w: 290, h: 46, label: "MAIN MENU" },
     ];
     this._setButtons(buttons);
