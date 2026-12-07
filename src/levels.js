@@ -11,50 +11,35 @@ export const LEVELS = [
   {
     id: 1,
     roman: "I",
-    name: "Vernal Equinox",
-    difficulty: "Initiate",
-    timeLimit: 150,
-    subtitle: "Align the twin orbs and calm the rising sea.",
-    alignmentsRequired: 3,
-    tideRiseSpeed: 4.0,
-    startTideY: 646,
+    name: "The First Alignment",
+    difficulty: "Easy",
+    timeLimit: 120,
+    story:
+      "The player enters an ancient astronomical observatory where the celestial abacus has lost its alignment.",
+    objective: "Balance three numerical columns by sliding the correct beads.",
+    subtitle: "Balance three numerical columns while the celestial arms rest still.",
+    alignmentsRequired: 1,
+    winOnAllColumnsBalanced: true,
+    stationaryOrrery: true,
+    disableTide: true,
+    isTutorialAlignment: true,
+    tideRiseSpeed: 0,
+    startTideY: 735,
     minTideY: 250,
-    orrerySpeed: 0.85,
-    useThreeBodies: false,
-    sparkInterval: 0, // No falling sparks in introductory level
-    spawn: { x: 96, y: 618 },
+    orrerySpeed: 0,
+    useThreeBodies: true,
+    sparkInterval: 0,
+    spawn: { x: 88, y: 634 },
     lockPad: { x: 382, y: 392, w: 88, h: 16 },
-    buoys: [
-      { x: 185, w: 94, offset: 0 },
-      { x: 565, w: 94, offset: 1.8 },
-    ],
-    platforms: [
-      { x: 58, y: 572, w: 170, h: 16, passThrough: true },
-      { x: 610, y: 572, w: 175, h: 16, passThrough: true },
-      { x: 255, y: 484, w: 150, h: 16, passThrough: true },
-      { x: 465, y: 484, w: 150, h: 16, passThrough: true },
-      { x: 345, y: 408, w: 162, h: 16, passThrough: true },
-      { x: 80, y: 345, w: 165, h: 16, passThrough: true },
-      { x: 605, y: 345, w: 175, h: 16, passThrough: true },
-    ],
-    generateChallenge(stepIndex) {
-      if (stepIndex === 0) {
-        const a = randInt(3, 9);
-        const b = randInt(4, 9);
-        return {
-          promptText: `${a} + ${b}`,
-          operands: [a, b],
-          targetValue: a + b,
-          activeIndices: [0, 1],
-        };
-      }
-      const a = randInt(11, 28);
-      const b = randInt(12, 31);
+    buoys: [],
+    platforms: [],
+    generateChallenge() {
       return {
-        promptText: `${a} + ${b}`,
-        operands: [a, b],
-        targetValue: a + b,
-        activeIndices: [0, 1],
+        promptText: "3  |  7  |  4",
+        operands: [3, 7, 4],
+        columnTargets: [3, 7, 4],
+        targetValue: 374,
+        activeIndices: [0, 1, 2],
       };
     },
   },
@@ -344,6 +329,10 @@ export class LevelManager {
       startTideY: cfg.startTideY ?? 640,
       minTideY: cfg.minTideY ?? 220,
       orrerySpeed: cfg.orrerySpeed ?? 1.0,
+      stationaryOrrery: Boolean(cfg.stationaryOrrery),
+      disableTide: Boolean(cfg.disableTide),
+      winOnAllColumnsBalanced: Boolean(cfg.winOnAllColumnsBalanced),
+      isTutorialAlignment: Boolean(cfg.isTutorialAlignment),
       useThreeBodies: Boolean(cfg.useThreeBodies),
       sparkInterval: cfg.sparkInterval ?? 0,
       platforms: Array.isArray(cfg.platforms) ? cfg.platforms : [],

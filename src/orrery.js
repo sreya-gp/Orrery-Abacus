@@ -64,11 +64,20 @@ export class OrrerySystem {
   }
 
   configure(levelConfig) {
-    const speedScale = levelConfig.orrerySpeed ?? 1;
+    this.stationary = Boolean(levelConfig.stationaryOrrery);
+    const speedScale = this.stationary ? 0 : (levelConfig.orrerySpeed ?? 1);
     this.bodies[0].speed = 0.55 * speedScale;
     this.bodies[1].speed = -0.33 * speedScale;
     this.bodies[2].speed = 0.2 * speedScale;
     this.bodies[2].active = Boolean(levelConfig.useThreeBodies);
+
+    if (this.stationary) {
+      // Hold planetary arms stationary in a balanced observatory display pose
+      this.bodies[0].angle = 0.55;
+      this.bodies[1].angle = 2.25;
+      this.bodies[2].angle = 4.35;
+      this.syzygy = 0;
+    }
   }
 
   setChallenge(challenge) {
@@ -85,11 +94,15 @@ export class OrrerySystem {
   }
 
   update(dt) {
-    this.time += dt;
     if (this.chimeBurst > 0) {
       this.chimeBurst = Math.max(0, this.chimeBurst - dt * 1.8);
     }
 
+    if (this.stationary) {
+      return;
+    }
+
+    this.time += dt;
     for (const body of this.bodies) {
       body.angle = (body.angle + body.speed * dt) % (Math.PI * 2);
     }

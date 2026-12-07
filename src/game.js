@@ -150,6 +150,13 @@ export class Game {
     this.sparkTimer = 0;
     this.moteTimer = 0;
     this.floatingPopups = [];
+    this.tutorialProgress = {
+      selected: false,
+      slid: false,
+      observed: false,
+      firstBalanced: false,
+      allBalanced: false,
+    };
 
     this._loadLevel(0, false);
   }
@@ -340,7 +347,14 @@ export class Game {
     this.player.reset(level.spawn.x, level.spawn.y);
 
     this.motes = [];
-    if (spawnMotes) {
+    this.tutorialProgress = {
+      selected: false,
+      slid: false,
+      observed: false,
+      firstBalanced: false,
+      allBalanced: false,
+    };
+    if (spawnMotes && !level.disableTide) {
       this._spawnMote();
       this._spawnMote();
     }
@@ -491,27 +505,33 @@ export class Game {
     // Arrow keys: navigate selectable Abacus beads
     if (code === "ArrowLeft") {
       this.abacus.moveSelection(-1, 0);
+      this.tutorialProgress.selected = true;
       this.audio.playButton();
       return;
     }
     if (code === "ArrowRight") {
       this.abacus.moveSelection(1, 0);
+      this.tutorialProgress.selected = true;
       this.audio.playButton();
       return;
     }
     if (code === "ArrowUp") {
       this.abacus.moveSelection(0, -1);
+      this.tutorialProgress.selected = true;
       this.audio.playButton();
       return;
     }
     if (code === "ArrowDown") {
       this.abacus.moveSelection(0, 1);
+      this.tutorialProgress.selected = true;
       this.audio.playButton();
       return;
     }
 
     // Space: select/toggle currently highlighted bead
     if (code === "Space") {
+      this.tutorialProgress.selected = true;
+      this.tutorialProgress.slid = true;
       const res = this.abacus.toggleSelectedBead();
       this.audio.playBeadClack(1 + (2 - res.rodIndex) * 0.12);
       this.player.triggerStaffBeam(res.center.x, res.center.y);
@@ -558,6 +578,8 @@ export class Game {
       const rodIndex = rodKeyMap[code];
       const delta = shiftKey ? -1 : 1;
       if (this.abacus.stepRod(rodIndex, delta)) {
+        this.tutorialProgress.selected = true;
+        this.tutorialProgress.slid = true;
         this.audio.playBeadClack(1 + (2 - rodIndex) * 0.12);
         this.player.triggerStaffBeam(955 + rodIndex * 105, 390);
       }
@@ -570,6 +592,7 @@ export class Game {
     if (state === GameState.PLAYING && this.abacus.isDragging()) {
       const dragRes = this.abacus.handlePointerMove(x, y);
       if (dragRes.changed) {
+        this.tutorialProgress.slid = true;
         const pitch = dragRes.rodIndex !== null ? 1 + (2 - dragRes.rodIndex) * 0.12 : 1;
         this.audio.playBeadClack(pitch);
         this.player.triggerStaffBeam(x, y);
@@ -600,9 +623,11 @@ export class Game {
     if (state === GameState.PLAYING) {
       const res = this.abacus.handlePointerDown(x, y);
       if (res.startedDrag) {
+        this.tutorialProgress.selected = true;
         this.canvas.style.cursor = "grabbing";
       }
       if (res.changed) {
+        this.tutorialProgress.slid = true;
         const pitch = res.rodIndex !== null ? 1 + (2 - res.rodIndex) * 0.12 : 1;
         this.audio.playBeadClack(pitch);
         this.player.triggerStaffBeam(x, y);
@@ -619,6 +644,7 @@ export class Game {
 
     const res = this.abacus.handlePointerUp(x, y);
     if (res.changed) {
+      this.tutorialProgress.slid = true;
       const pitch = res.rodIndex !== null ? 1 + (2 - res.rodIndex) * 0.12 : 1;
       this.audio.playBeadClack(pitch);
       this.player.triggerStaffBeam(x, y);
@@ -767,7 +793,19 @@ export class Game {
 
     const level = this.getCurrentLevel();
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
-    const isMatched = this.abacus.getValue() === this.orrery.challenge.targetValue;
+    const balanceSummary = this.abacus.getBalanceSummary();
+    const isMatched = balanceSummary.allBalanced;
+
+    // Update tutorial milestones
+    if (this.tutorialProgress.slid && this.abacus.getValue() > 0) {
+      this.tutorialProgress.observed = true;
+    }
+    if (balanceSummary.balancedCount >= 1) {
+      this.tutorialProgress.firstBalanced = true;
+    }
+    if (balanceSummary.allBalanced) {
+      this.tutorialProgress.allBalanced = true;
+    }
 
     if (isMatched && !this.wasMatched) {
       this.audio.playLockReady();
@@ -787,25 +825,37 @@ export class Game {
       this.audio
     );
 
-    if (isMatched && this._rectsOverlap(this.player.getRect(), this._getLockTriggerRect(level.lockPad))) {
+    if (level.winOnAllColumnsBalanced) {
+      if (isMatched) {
+        this._lockCurrentAlignment();
+      }
+    } else if (
+      isMatched &&
+      this._rectsOverlap(this.player.getRect(), this._getLockTriggerRect(level.lockPad))
+    ) {
       this._lockCurrentAlignment();
     }
 
-    this.moteTimer -= dt;
-    if (this.moteTimer <= 0) {
-      this._spawnMote();
-      this.moteTimer = 5.5;
-    }
-    this._updateMotes(dt);
-
-    if (level.sparkInterval > 0) {
-      this.sparkTimer -= dt;
-      if (this.sparkTimer <= 0) {
-        this._spawnSpark();
-        this.sparkTimer = level.sparkInterval;
+    if (!level.disableTide) {
+      this.moteTimer -= dt;
+      if (this.moteTimer <= 0) {
+        this._spawnMote();
+        this.moteTimer = 5.5;
       }
+      this._updateMotes(dt);
+
+      if (level.sparkInterval > 0) {
+        this.sparkTimer -= dt;
+        if (this.sparkTimer <= 0) {
+          this._spawnSpark();
+          this.sparkTimer = level.sparkInterval;
+        }
+      }
+      this._updateSparks(dt);
+    } else {
+      this.player.integrity = 100;
     }
-    this._updateSparks(dt);
+
     this._updateEffects(dt);
 
     if (this.player.integrity <= 0) {
@@ -986,6 +1036,7 @@ export class Game {
       scoresClearedToast: this.scoresClearedToast > 0,
       gameOverReason: this.gameOverReason,
       gameOverTitle: this.gameOverTitle,
+      tutorialProgress: this.tutorialProgress,
     };
 
     this.ui.syncDOMHUD(state, snapshot);
@@ -996,7 +1047,7 @@ export class Game {
       return;
     }
 
-    const isMatched = this.abacus.getValue() === this.orrery.challenge.targetValue;
+    const isMatched = this.abacus.getBalanceSummary().allBalanced;
 
     // 1. Dark Navy & Midnight Purple Observatory Sky + Dome Lighting
     this._drawObservatoryBackdrop(ctx);
@@ -1008,9 +1059,18 @@ export class Game {
     this._drawObservatoryArchitecture(ctx);
 
     // 4. Grand Central Celestial Orrery with Copper Arms & Planetary Tracks
-    this.orrery.draw(ctx, isMatched);
+    if (level.isTutorialAlignment) {
+      this.orrery.draw(ctx, isMatched, {
+        centerX: 432,
+        centerY: 256,
+        scale: 0.84,
+        showBadges: true,
+      });
+    } else {
+      this.orrery.draw(ctx, isMatched);
+    }
 
-    // 5. Observatory Platforms & Astrolabe Lock Pad
+    // 5. Observatory Platforms & Astrolabe Lock Pad (or Tutorial Story Panel on Level 1)
     this._drawArena(ctx, level, isMatched);
 
     // 6. Starlight Motes & Orbital Sparks
@@ -1023,8 +1083,11 @@ export class Game {
     this.tide.draw(ctx, 24, 840, this.height);
     this.tide.drawTideGauge(ctx, 848, 84, 28, 618, this.orrery.syzygy);
 
-    // 9. Dedicated Abacus Bay
-    this.abacus.draw(ctx, this.orrery.challenge.targetValue);
+    // 9. Dedicated Abacus Bay with per-column target values
+    this.abacus.draw(
+      ctx,
+      this.orrery.challenge.columnTargets ?? this.orrery.challenge.targetValue
+    );
 
     // 10. Particle Bursts & Floating Popups
     this._drawEffects(ctx);
@@ -1444,6 +1507,13 @@ export class Game {
 
   _drawArena(ctx, level, isMatched) {
     ctx.save();
+
+    if (level.isTutorialAlignment) {
+      this._drawTutorialScroll(ctx, level);
+      ctx.restore();
+      return;
+    }
+
     for (const p of level.platforms) {
       ctx.save();
       ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
@@ -1492,6 +1562,83 @@ export class Game {
     ctx.fillStyle = isMatched ? "#98ffda" : "rgba(240, 211, 148, 0.78)";
     ctx.font = "bold 11px Georgia, serif";
     ctx.fillText(isMatched ? "TOUCH TO LOCK!" : "LOCK PAD", pad.x + pad.w / 2, pad.y - 10);
+    ctx.restore();
+  }
+
+  _drawTutorialScroll(ctx, level) {
+    const x = 68;
+    const y = 438;
+    const w = 728;
+    const h = 186;
+
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = 16;
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, "rgba(18, 19, 50, 0.94)");
+    bg.addColorStop(1, "rgba(9, 12, 32, 0.96)");
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = "#cfa252";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#3de0d0";
+    ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
+    ctx.fillText(`LEVEL I · ${level.name.toUpperCase()}  (${level.difficulty.toUpperCase()})`, x + 22, y + 20);
+
+    ctx.fillStyle = "#f2d699";
+    ctx.font = "italic 13px Georgia, serif";
+    ctx.fillText(level.story, x + 22, y + 40);
+
+    ctx.fillStyle = "#fff4d2";
+    ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
+    ctx.fillText(`OBJECTIVE: ${level.objective}`, x + 22, y + 61);
+
+    // Divider line
+    ctx.strokeStyle = "rgba(212, 175, 106, 0.28)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 22, y + 76);
+    ctx.lineTo(x + w - 22, y + 76);
+    ctx.stroke();
+
+    // 5-Step Tutorial Sequence
+    const steps = [
+      { key: "selected", text: "1. Select a bead (Click, or Arrow keys)." },
+      { key: "slid", text: "2. Slide the bead (Drag bead, or press Space)." },
+      { key: "observed", text: "3. Observe the numerical value update above each rod." },
+      { key: "firstBalanced", text: "4. Balance the first column to match its target." },
+      { key: "allBalanced", text: "5. Balance all remaining columns before time runs out!" },
+    ];
+
+    let activeFound = false;
+    steps.forEach((step, idx) => {
+      const done = Boolean(this.tutorialProgress[step.key]);
+      const isCurrent = !done && !activeFound;
+      if (isCurrent) activeFound = true;
+
+      const sy = y + 95 + idx * 19;
+      const badge = done ? "✓" : isCurrent ? "▶" : "○";
+      ctx.fillStyle = done ? "#6effc8" : isCurrent ? "#ffe59e" : "rgba(212, 175, 106, 0.55)";
+      ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
+      ctx.fillText(badge, x + 24, sy);
+
+      ctx.fillStyle = done
+        ? "#98ffda"
+        : isCurrent
+          ? "#ffffff"
+          : "rgba(235, 224, 198, 0.68)";
+      ctx.font = isCurrent ? "bold 13px 'Trebuchet MS', sans-serif" : "13px 'Trebuchet MS', sans-serif";
+      ctx.fillText(step.text, x + 44, sy);
+    });
+
     ctx.restore();
   }
 

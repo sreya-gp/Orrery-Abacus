@@ -270,7 +270,18 @@ export class UIManager {
     ctx.stroke();
 
     ctx.textAlign = "center";
-    if (isMatched) {
+    if (snapshot.level?.isTutorialAlignment) {
+      ctx.fillStyle = isMatched ? "#98ffda" : "rgba(240, 211, 148, 0.85)";
+      ctx.font = "bold 10px 'Trebuchet MS', sans-serif";
+      ctx.fillText(
+        isMatched ? "ALL COLUMNS BALANCED!" : "BALANCE ALL 3 COLUMNS",
+        plaqueX + plaqueW / 2,
+        plaqueY + 15
+      );
+      ctx.fillStyle = "#fff4d2";
+      ctx.font = "bold 20px Georgia, serif";
+      ctx.fillText(challenge.promptText, plaqueX + plaqueW / 2, plaqueY + 37);
+    } else if (isMatched) {
       ctx.fillStyle = "#98ffda";
       ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
       ctx.fillText("HARMONY ALIGNED", plaqueX + plaqueW / 2, plaqueY + 17);
@@ -486,7 +497,11 @@ export class UIManager {
 
     ctx.fillStyle = "#fff5d6";
     ctx.font = "bold 20px Georgia, serif";
-    ctx.fillText(`${challenge.promptText} = ${isMatched ? challenge.targetValue : "?"}`, x + 104, y + 48);
+    if (snapshot.level?.isTutorialAlignment) {
+      ctx.fillText(challenge.promptText, x + 104, y + 48);
+    } else {
+      ctx.fillText(`${challenge.promptText} = ${isMatched ? challenge.targetValue : "?"}`, x + 104, y + 48);
+    }
 
     const bodyNames = ["Luna", "Hermes", "Kronos"];
     const breakdown = challenge.activeIndices
@@ -497,11 +512,13 @@ export class UIManager {
     ctx.fillText(breakdown, x + 52, y + 74);
 
     const diff = challenge.targetValue - abacusValue;
-    const hint = isMatched
-      ? "Matched! Touch Golden Lock Pad."
-      : diff > 0
-        ? `Add +${diff} on Abacus`
-        : `Reduce by ${Math.abs(diff)} on Abacus`;
+    const hint = snapshot.level?.isTutorialAlignment
+      ? `Balanced: ${snapshot.balancedColumns?.count ?? 0} / 3 columns`
+      : isMatched
+        ? "Matched! Touch Golden Lock Pad."
+        : diff > 0
+          ? `Add +${diff} on Abacus`
+          : `Reduce by ${Math.abs(diff)} on Abacus`;
 
     ctx.fillStyle = isMatched ? "#79ffc9" : "#f0d394";
     ctx.font = "bold 12px 'Trebuchet MS', sans-serif";

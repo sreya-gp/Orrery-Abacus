@@ -15,23 +15,26 @@ export class TideSystem {
   }
 
   reset(levelConfig) {
-    this.currentY = levelConfig.startTideY ?? 645;
-    this.baseRiseSpeed = levelConfig.tideRiseSpeed ?? 6.5;
+    this.disabled = Boolean(levelConfig.disableTide);
+    this.currentY = this.disabled ? 735 : (levelConfig.startTideY ?? 645);
+    this.baseRiseSpeed = this.disabled ? 0 : (levelConfig.tideRiseSpeed ?? 6.5);
     this.minY = levelConfig.minTideY ?? 215;
     this.maxY = 696;
     this.phase = 0;
     this.syzygyMultiplier = 1;
 
-    this.buoys = (levelConfig.buoys || []).map((b) => ({
-      x: b.x,
-      baseW: b.w || 88,
-      w: b.w || 88,
-      h: 16,
-      y: this.currentY - 10,
-      prevY: this.currentY - 10,
-      bobOffset: b.offset || 0,
-      isBuoy: true,
-    }));
+    this.buoys = this.disabled
+      ? []
+      : (levelConfig.buoys || []).map((b) => ({
+          x: b.x,
+          baseW: b.w || 88,
+          w: b.w || 88,
+          h: 16,
+          y: this.currentY - 10,
+          prevY: this.currentY - 10,
+          bobOffset: b.offset || 0,
+          isBuoy: true,
+        }));
 
     this.bubbles = Array.from({ length: 22 }, () => this._spawnBubble(true));
     this.splashRings = [];
@@ -75,6 +78,7 @@ export class TideSystem {
   }
 
   update(dt, orrerySyzygy = 0) {
+    if (this.disabled) return;
     this.phase += dt;
     this.syzygyMultiplier = 1 + orrerySyzygy * 0.85;
     this.currentY = Math.max(
@@ -109,6 +113,7 @@ export class TideSystem {
   }
 
   draw(ctx, chamberLeft = 24, chamberRight = 842, height = 720) {
+    if (this.disabled) return;
     ctx.save();
     ctx.beginPath();
     ctx.rect(chamberLeft, 72, chamberRight - chamberLeft, height - 72);

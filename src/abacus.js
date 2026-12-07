@@ -378,9 +378,9 @@ export class Abacus {
     const cols = this.model.columnCount;
     const innerX = x + 28;
     const innerW = w - 56;
-    const frameTop = y + 54;
-    const frameBottom = y + h - 94;
-    const barY = frameTop + 66;
+    const frameTop = y + 58;
+    const frameBottom = y + h - 92;
+    const barY = frameTop + 64;
     const beadW = Math.min(54, Math.floor((innerW / cols) * 0.62));
     const beadH = 22;
     const colSpacing = innerW / cols;
@@ -743,7 +743,7 @@ export class Abacus {
     ctx.font = "bold 14px Georgia, serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("CELESTIAL SOROBAN BAY", x + w / 2, y + 17);
+    ctx.fillText("CELESTIAL SOROBAN BAY", x + w / 2, y + 15);
 
     // Recessed Obsidian/Walnut Soroban Frame
     const wellGrad = ctx.createLinearGradient(0, layout.frameTop, 0, layout.frameBottom);
