@@ -126,6 +126,9 @@ export class Game {
     this.prevBalancedFlags = [];
     this.lastLevelBonus = 0;
     this.lastZeroMistakeBonus = 0;
+    this.grandPhase = 1;
+    this.victorySequenceActive = false;
+    this.victorySequenceTimer = 0;
     this.wasMatched = false;
     this.levelCompleted = false;
     this.completionTime = 0;
@@ -393,6 +396,9 @@ export class Game {
     this.prevBalancedFlags = new Array(level.columnCount).fill(false);
     this.lastLevelBonus = 0;
     this.lastZeroMistakeBonus = 0;
+    this.grandPhase = 1;
+    this.victorySequenceActive = false;
+    this.victorySequenceTimer = 0;
     this.alignmentsDone = 0;
     this.wasMatched = false;
     this.levelCompleted = false;
@@ -571,6 +577,32 @@ export class Game {
     // Strict pause/overlay guard: block all gameplay input unless PLAYING
     if (state === GameState.LEVEL_COMPLETE || state === GameState.VICTORY) {
       this._updateEffects(dt);
+      return;
+    }
+
+    if (this.victorySequenceActive) {
+      if (state !== GameState.PLAYING) return;
+      this.victorySequenceTimer = Math.max(0, this.victorySequenceTimer - dt);
+      const progress = 1 - this.victorySequenceTimer / 1.9;
+      this.orrery.alignForVictory(progress);
+      this.tide.recede(dt * 95);
+      this.abacus.setRestrictions({ restricted: [], warned: [], resistance: null });
+      this.abacus.update(dt, true);
+      if (Math.random() < 0.35) {
+        this._emitBurst(
+          432 + (Math.random() - 0.5) * 160,
+          296 + (Math.random() - 0.5) * 140,
+          Math.random() < 0.5 ? "#ffe58f" : "#6effc8",
+          6
+        );
+      }
+      this._updateEffects(dt);
+      if (this.victorySequenceTimer <= 0) {
+        this.victorySequenceActive = false;
+        this.audio.playVictory();
+        this.ui.triggerTransition();
+        this.stateManager.setState(GameState.VICTORY);
+      }
       return;
     }
 
@@ -923,6 +955,32 @@ export class Game {
       return;
     }
 
+    if (this.victorySequenceActive) {
+      if (state !== GameState.PLAYING) return;
+      this.victorySequenceTimer = Math.max(0, this.victorySequenceTimer - dt);
+      const progress = 1 - this.victorySequenceTimer / 1.9;
+      this.orrery.alignForVictory(progress);
+      this.tide.recede(dt * 95);
+      this.abacus.setRestrictions({ restricted: [], warned: [], resistance: null });
+      this.abacus.update(dt, true);
+      if (Math.random() < 0.35) {
+        this._emitBurst(
+          432 + (Math.random() - 0.5) * 160,
+          296 + (Math.random() - 0.5) * 140,
+          Math.random() < 0.5 ? "#ffe58f" : "#6effc8",
+          6
+        );
+      }
+      this._updateEffects(dt);
+      if (this.victorySequenceTimer <= 0) {
+        this.victorySequenceActive = false;
+        this.audio.playVictory();
+        this.ui.triggerTransition();
+        this.stateManager.setState(GameState.VICTORY);
+      }
+      return;
+    }
+
     if (state !== GameState.PLAYING || this.levelCompleted) return;
 
     const level = this.getCurrentLevel();
@@ -965,6 +1023,22 @@ export class Game {
       this.audio.playLockReady();
     }
     this.wasMatched = isMatched;
+
+    // Level 5: 3 escalating phases (Celestial Alignment -> Tidal Collapse -> Final Ledger)
+    if (level.isFinalGrandOrrery && Array.isArray(level.phases)) {
+      const targetPhase =
+        balanceSummary.balancedCount >= 6 ? 3 : balanceSummary.balancedCount >= 3 ? 2 : 1;
+      if (targetPhase > this.grandPhase) {
+        this.grandPhase = targetPhase;
+        const phaseCfg = level.phases.find((p) => p.phase === targetPhase);
+        if (phaseCfg) {
+          this.orrery.setSpeedMultiplier(phaseCfg.speedMult);
+          this.tide.setCycleMultiplier(phaseCfg.tideMult);
+          this._emitBurst(432, 296, "#ffe58f", 24);
+          this._addPopup(432, 168, phaseCfg.title.toUpperCase(), "#ffe58f");
+        }
+      }
+    }
 
     this.orrery.update(dt);
     this.tide.update(dt, this.orrery.syzygy);
@@ -1056,7 +1130,9 @@ export class Game {
     this.orrery.triggerChimeBurst();
     this.tide.recede(125);
     this.player.heal(15);
-    this.abacus.reset();
+    if (this.alignmentsDone < level.alignmentsRequired) {
+      this.abacus.reset();
+    }
 
     const cx = level.isTutorialAlignment ? 432 : level.lockPad.x + level.lockPad.w / 2;
     const cy = level.isTutorialAlignment ? 256 : level.lockPad.y - 20;
@@ -1085,12 +1161,15 @@ export class Game {
       this.score += levelBonus;
       this._recordBestScore(level.id, this.score, this.earnedStars);
       this._saveUnlockedLevel(Math.min(this.levelManager.getCount(), level.id + 1));
-      this.ui.triggerTransition();
 
       if (!this.levelManager.hasNext(this.levelIndex)) {
-        this.audio.playVictory();
-        this.stateManager.setState(GameState.VICTORY);
+        this.victorySequenceActive = true;
+        this.victorySequenceTimer = 1.9;
+        this.audio.playOrreryChime();
+        this.orrery.triggerChimeBurst();
+        this._emitBurst(432, 296, "#ffe58f", 42);
       } else {
+        this.ui.triggerTransition();
         this.audio.playLevelComplete();
         this.stateManager.setState(GameState.LEVEL_COMPLETE);
       }
@@ -1229,6 +1308,8 @@ export class Game {
       settings: this.settings,
       bestScores: this.bestScores,
       bestStars: this.bestStars,
+      grandPhase: this.grandPhase,
+      victorySequenceActive: this.victorySequenceActive,
       scoresClearedToast: this.scoresClearedToast > 0,
       gameOverReason: this.gameOverReason,
       gameOverTitle: this.gameOverTitle,
@@ -1803,7 +1884,9 @@ export class Game {
     ctx.fillStyle = "#3de0d0";
     ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
     ctx.fillText(
-      `LEVEL ${level.roman} · ${level.name.toUpperCase()} (${level.difficulty.toUpperCase()})`,
+      level.isFinalGrandOrrery
+        ? `LEVEL ${level.roman} · ${level.name.toUpperCase()} · PHASE ${this.grandPhase}/3`
+        : `LEVEL ${level.roman} · ${level.name.toUpperCase()} (${level.difficulty.toUpperCase()})`,
       x + 22,
       y + 22
     );

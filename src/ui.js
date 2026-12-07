@@ -1278,32 +1278,50 @@ export class UIManager {
   }
 
   _drawVictory(ctx, snapshot) {
-    const px = 340;
-    const py = 145;
-    const pw = 600;
-    const ph = 430;
+    const px = 320;
+    const py = 128;
+    const pw = 640;
+    const ph = 464;
     this._drawPanel(ctx, px, py, pw, ph, "#ffe58f");
 
     ctx.textAlign = "center";
-    ctx.fillStyle = "#ffe58f";
+    ctx.fillStyle = "#6effc8";
     ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
-    ctx.fillText("ALL SIX CELESTIAL CONJUNCTIONS HARMONIZED", 640, py + 54);
+    ctx.fillText("THE GRAND ORRERY APERTURE OPENS", 640, py + 46);
 
     ctx.fillStyle = "#fff6d8";
-    ctx.font = "bold 42px Georgia, serif";
-    ctx.fillText("GRAND ORRERY MASTERED", 640, py + 106);
+    ctx.font = "bold 36px Georgia, serif";
+    ctx.fillText("THE HEAVENS ARE IN BALANCE", 640, py + 92);
 
     ctx.fillStyle = "#8effd4";
-    ctx.font = "18px 'Trebuchet MS', sans-serif";
-    ctx.fillText("The Astral Sea recedes beneath the golden astrolabe.", 640, py + 154);
+    ctx.font = "italic 18px Georgia, serif";
+    ctx.fillText("You have mastered the Orrery Abacus.", 640, py + 132);
 
-    ctx.fillStyle = "#f2d699";
-    ctx.font = "bold 28px Georgia, serif";
-    ctx.fillText(`FINAL SCORE: ${snapshot.score}`, 640, py + 216);
+    const stars = snapshot.earnedStars ?? 3;
+    for (let i = 0; i < 3; i++) {
+      this._drawStarIcon(ctx, 582 + i * 58, py + 178, 19, i < stars);
+    }
+
+    ctx.fillStyle = "#ffe58f";
+    ctx.font = "bold 26px Georgia, serif";
+    ctx.fillText(`FINAL SCORE: ${snapshot.score}`, 640, py + 234);
+
+    ctx.fillStyle = "rgba(244, 236, 216, 0.88)";
+    ctx.font = "15px 'Trebuchet MS', sans-serif";
+    ctx.fillText(
+      `Completion Time: ${this._formatTime(snapshot.completionTime ?? 0)}  ·  Mistakes: ${snapshot.mistakes ?? 0}`,
+      640,
+      py + 268
+    );
+    if ((snapshot.lastZeroMistakeBonus ?? 0) > 0) {
+      ctx.fillStyle = "#8effd4";
+      ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
+      ctx.fillText("PERFECT CALIBRATION · ZERO MISTAKES +500", 640, py + 294);
+    }
 
     const buttons = [
-      { id: "victory_replay", x: 485, y: py + 276, w: 310, h: 52, label: "NEW EXPEDITION  [ENTER]", primary: true },
-      { id: "victory_menu", x: 485, y: py + 342, w: 310, h: 46, label: "MAIN MENU" },
+      { id: "victory_replay", x: 485, y: py + 322, w: 310, h: 50, label: "NEW EXPEDITION  [ENTER]", primary: true },
+      { id: "victory_menu", x: 485, y: py + 386, w: 310, h: 46, label: "MAIN MENU" },
     ];
     this._setButtons(buttons);
     buttons.forEach((b) => this._drawBrassButton(ctx, b, false));

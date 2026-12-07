@@ -48,6 +48,7 @@ export class OrrerySystem {
     this.time = 0;
     this.syzygy = 0;
     this.chimeBurst = 0;
+    this.apertureProgress = 0;
     this.stationary = false;
     this.restrictionZones = [];
 
@@ -105,6 +106,7 @@ export class OrrerySystem {
 
   configure(levelConfig) {
     this.stationary = Boolean(levelConfig.stationaryOrrery);
+    this.apertureProgress = 0;
     this.restrictionZones = (levelConfig.restrictionZones || []).map((z) => ({
       ...z,
     }));
@@ -268,6 +270,23 @@ export class OrrerySystem {
     for (const body of this.bodies) {
       const sign = body.targetSpeed >= 0 ? 1 : -1;
       body.targetSpeed = sign * Math.abs(body.baseSpeed) * mult;
+    }
+  }
+
+  /** Dramatic Grand Orrery alignment & central iris reveal on Level 5 Victory. */
+  alignForVictory(progress) {
+    const p = Math.max(0, Math.min(1, progress));
+    this.apertureProgress = p;
+    this.syzygy = p;
+    const targetZenith = -Math.PI / 2;
+    const ease = 1 - Math.pow(1 - p, 2);
+    for (const body of this.bodies) {
+      body.speed *= Math.max(0, 1 - p * 0.2);
+      const diff = Math.atan2(
+        Math.sin(targetZenith - body.angle),
+        Math.cos(targetZenith - body.angle)
+      );
+      body.angle += diff * Math.min(1, 0.14 + ease * 0.25);
     }
   }
 
@@ -676,7 +695,28 @@ export class OrrerySystem {
     }
     ctx.restore();
 
-    // Core sun sphere
+    // Core sun sphere & expanding Grand Orrery aperture petals on Victory
+    if (this.apertureProgress > 0.01) {
+      const openR = 18 + this.apertureProgress * 28;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.strokeStyle = `rgba(110, 255, 200, ${0.45 + 0.5 * this.apertureProgress})`;
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + this.apertureProgress * 0.7;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * openR * 0.45, Math.sin(a) * openR * 0.45, 9, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, openR, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 240, 175, ${0.28 * this.apertureProgress})`;
+      ctx.fill();
+      ctx.strokeStyle = "#ffe58f";
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const coreGrad = ctx.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, 17);
     coreGrad.addColorStop(0, "#fffbe6");
     coreGrad.addColorStop(0.65, "#f5c458");
