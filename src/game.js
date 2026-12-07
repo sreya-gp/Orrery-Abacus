@@ -575,6 +575,8 @@ export class Game {
       return;
     }
 
+    if (this.victorySequenceActive) return;
+
     if (code === "Escape" || code === "KeyP") {
       if (state === GameState.MENU && this.menuScreen !== "HOME") {
         this.audio.playButton();
@@ -720,17 +722,21 @@ export class Game {
     // Enter: confirm current Abacus selection
     if (code === "Enter") {
       const conf = this.abacus.confirmSelection();
-      const matched = conf.value === this.orrery.challenge.targetValue;
+      const summary = this.abacus.getBalanceSummary();
+      const matched = summary.allBalanced;
       if (matched) {
         this.audio.playLockReady();
       } else {
         this.audio.playButton();
       }
       this.player.triggerStaffBeam(conf.center.x, conf.center.y);
+      const statusText = matched
+        ? `ALL ${summary.columns.length} COLUMNS BALANCED`
+        : `${summary.balancedCount} / ${summary.columns.length} COLUMNS BALANCED`;
       this._addPopup(
         this.abacus.bounds.x + this.abacus.bounds.w / 2,
         this.abacus.bounds.y + 12,
-        matched ? `CONFIRMED ${conf.value} · LOCK READY` : `SELECTED: ${String(conf.value).padStart(3, "0")}`,
+        statusText,
         matched ? "#8effd4" : "#ffe59e"
       );
       return;
@@ -828,6 +834,7 @@ export class Game {
   }
 
   _handlePointerDown(x, y) {
+    if (this.victorySequenceActive) return;
     const state = this.stateManager.getState();
     const clickedBtn = this.ui.handlePointerDown(x, y);
 

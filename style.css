@@ -677,6 +677,8 @@ body.hud-active #canvas-frame {
   #hud-right {
     padding: 7px;
     gap: 7px;
+    overflow-y: auto;
+    max-height: 100%;
   }
 
   .hud-card {

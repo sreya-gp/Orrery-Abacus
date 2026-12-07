@@ -72,7 +72,9 @@ export class UIManager {
       timeRemaining = 150,
     } = snapshot;
 
-    const isMatched = abacusValue === challenge.targetValue;
+    const isMatched = balancedColumns
+      ? balancedColumns.count === balancedColumns.currentDigits.length
+      : abacusValue === challenge.targetValue;
     const lowTime = timeRemaining <= 20;
 
     if (dom.level) dom.level.textContent = `LEVEL ${level.roman} · ${level.name.toUpperCase()}`;
@@ -308,6 +310,7 @@ export class UIManager {
       alignmentsRequired,
       challenge,
       abacusValue,
+      balancedColumns,
       integrity,
       tideDanger,
       syzygy,
@@ -315,7 +318,9 @@ export class UIManager {
       clockTime = 0,
     } = snapshot;
 
-    const isMatched = abacusValue === challenge.targetValue;
+    const isMatched = balancedColumns
+      ? balancedColumns.count === balancedColumns.currentDigits.length
+      : abacusValue === challenge.targetValue;
 
     ctx.save();
 
@@ -629,11 +634,10 @@ export class UIManager {
 
     ctx.fillStyle = isMatched ? "#79ffc9" : "#f0d394";
     ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
-    ctx.fillText(
-      `Abacus: ${String(abacusValue).padStart(3, "0")}   (${hint})`,
-      x + 52,
-      y + 102
-    );
+    const ledgerStatus = snapshot.level?.winOnAllColumnsBalanced
+      ? `Columns: ${snapshot.balancedColumns?.currentDigits.join("·") || "0"}   (${hint})`
+      : `Abacus: ${String(abacusValue).padStart(3, "0")}   (${hint})`;
+    ctx.fillText(ledgerStatus, x + 52, y + 102);
     ctx.restore();
   }
 
