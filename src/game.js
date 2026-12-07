@@ -929,7 +929,9 @@ export class Game {
     // Moving stars & constellations across full menu sky
     this._drawCelestialDiagrams(ctx, false);
 
-    // Decorative corner brass & copper gears
+    // Decorative brass mechanical circles & corner brass/copper gears
+    this._drawMechanicalCircle(ctx, 375, 360, 326, this.clockTime * 0.02, 60);
+    this._drawMechanicalCircle(ctx, 375, 360, 352, -this.clockTime * 0.015, 72);
     this._drawGear(ctx, 64, 68, 52, 16, this.clockTime * 0.14, "brass");
     this._drawGear(ctx, 128, 54, 26, 10, -this.clockTime * 0.28, "copper");
     this._drawGear(ctx, 68, 656, 44, 14, -this.clockTime * 0.16, "copper");
@@ -963,26 +965,63 @@ export class Game {
   }
 
   _drawObservatoryBackdrop(ctx) {
-    // Deep navy to midnight purple vertical gradient
+    // Layer 1: Deep dark-navy and midnight-purple observatory sky
     const sky = ctx.createLinearGradient(0, 0, 0, this.height);
-    sky.addColorStop(0, "#05081a");
-    sky.addColorStop(0.42, "#11133a");
-    sky.addColorStop(0.78, "#221442");
-    sky.addColorStop(1, "#0d1636");
+    sky.addColorStop(0, "#040717");
+    sky.addColorStop(0.38, "#101238");
+    sky.addColorStop(0.76, "#231242");
+    sky.addColorStop(1, "#0b1433");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Midnight purple celestial skylight glow over the Orrery
-    const nebula = ctx.createRadialGradient(432, 260, 20, 432, 260, 420);
-    nebula.addColorStop(0, "rgba(104, 58, 168, 0.24)");
-    nebula.addColorStop(0.55, "rgba(38, 34, 98, 0.16)");
+    // Midnight-purple celestial dome nebula behind the Orrery
+    const nebula = ctx.createRadialGradient(432, 268, 22, 432, 268, 435);
+    nebula.addColorStop(0, "rgba(116, 58, 178, 0.25)");
+    nebula.addColorStop(0.55, "rgba(42, 32, 98, 0.16)");
     nebula.addColorStop(1, "rgba(6, 9, 26, 0)");
     ctx.fillStyle = nebula;
     ctx.fillRect(0, 0, 860, this.height);
 
-    // Right console slate backing with subtle mechanical texture
-    ctx.fillStyle = "rgba(8, 10, 26, 0.85)";
+    // Subtle golden volumetric light shafts slanting from the dome zenith
+    ctx.save();
+    const beamLeft = ctx.createLinearGradient(310, 72, 210, 620);
+    beamLeft.addColorStop(0, "rgba(248, 212, 128, 0.075)");
+    beamLeft.addColorStop(0.6, "rgba(248, 212, 128, 0.022)");
+    beamLeft.addColorStop(1, "rgba(248, 212, 128, 0)");
+    ctx.fillStyle = beamLeft;
+    ctx.beginPath();
+    ctx.moveTo(320, 72);
+    ctx.lineTo(420, 72);
+    ctx.lineTo(295, 650);
+    ctx.lineTo(135, 650);
+    ctx.closePath();
+    ctx.fill();
+
+    const beamRight = ctx.createLinearGradient(460, 72, 620, 620);
+    beamRight.addColorStop(0, "rgba(248, 212, 128, 0.065)");
+    beamRight.addColorStop(0.6, "rgba(248, 212, 128, 0.018)");
+    beamRight.addColorStop(1, "rgba(248, 212, 128, 0)");
+    ctx.fillStyle = beamRight;
+    ctx.beginPath();
+    ctx.moveTo(455, 72);
+    ctx.lineTo(550, 72);
+    ctx.lineTo(725, 650);
+    ctx.lineTo(565, 650);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Right instrument console slate + subtle golden sanctuary halo behind the Abacus
+    ctx.fillStyle = "rgba(8, 10, 26, 0.88)";
     ctx.fillRect(840, 72, 440, 648);
+
+    const abacusHalo = ctx.createRadialGradient(1074, 425, 24, 1074, 425, 250);
+    abacusHalo.addColorStop(0, "rgba(232, 184, 92, 0.11)");
+    abacusHalo.addColorStop(0.55, "rgba(68, 42, 124, 0.12)");
+    abacusHalo.addColorStop(1, "rgba(8, 10, 26, 0)");
+    ctx.fillStyle = abacusHalo;
+    ctx.fillRect(840, 72, 440, 648);
+
     if (this.mechPattern) {
       ctx.fillStyle = this.mechPattern;
       ctx.fillRect(0, 72, this.width, 648);
@@ -997,8 +1036,8 @@ export class Game {
       ctx.clip();
     }
 
-    // Ancient Astronomical Diagrams: stereographic projection arcs & horizon tangent lines
-    ctx.strokeStyle = "rgba(212, 175, 106, 0.1)";
+    // Layer 2: Circular celestial diagrams & stereographic projection arcs
+    ctx.strokeStyle = "rgba(212, 175, 106, 0.12)";
     ctx.lineWidth = 1.1;
 
     ctx.beginPath();
@@ -1009,7 +1048,7 @@ export class Game {
     ctx.arc(432, 420, 355, Math.PI * 1.15, Math.PI * 1.85);
     ctx.stroke();
 
-    // Subtle astrolabe latitude curves across observatory dome
+    // Epicycle tangent circles & ecliptic latitude ellipses
     ctx.beginPath();
     ctx.ellipse(432, 296, 340, 118, -0.18, 0, Math.PI * 2);
     ctx.stroke();
@@ -1018,40 +1057,72 @@ export class Game {
     ctx.ellipse(432, 296, 340, 118, 0.18, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Engraved mathematical annotations tucked unobtrusively near diagram intersections
-    ctx.fillStyle = "rgba(232, 198, 128, 0.18)";
-    ctx.font = "italic 14px Georgia, serif";
+    ctx.beginPath();
+    ctx.arc(146, 206, 54, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(718, 206, 54, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Mini lunar phase calibration dials inside upper spandrel circles
+    for (const [dx, dy] of [
+      [146, 206],
+      [718, 206],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(dx, dy, 38, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(212, 175, 106, 0.14)";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(dx, dy, 12, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(238, 204, 132, 0.12)";
+      ctx.fill();
+    }
+
+    // Ancient astronomical markings & engraved mathematical annotations
+    ctx.fillStyle = "rgba(232, 198, 128, 0.22)";
+    ctx.font = "italic 13px Georgia, serif";
     ctx.textAlign = "center";
     const diagramSymbols = [
-      ["π ≈ 3.1416", 136, 250],
-      ["φ = 1.618", 732, 252],
+      ["☉  SOLSTICE", 146, 144],
+      ["☽  SYZYGY", 718, 144],
+      ["π ≈ 3.1416", 136, 274],
+      ["φ = 1.618", 732, 274],
       ["Δθ / Δt", 162, 514],
       ["∑ ω·r²", 704, 512],
+      ["♈ · ☉ · ♎", 432, 96],
     ];
     for (const [label, x, y] of diagramSymbols) {
       ctx.fillText(label, x, y);
     }
 
-    // Glowing Constellations
-    for (const c of this.constellations) {
+    // Animated Glowing Constellations with traveling shimmer pulse
+    this.constellations.forEach((c, cIdx) => {
+      const shimmer = 0.18 + (Math.sin(this.clockTime * 1.4 + cIdx * 1.7) * 0.5 + 0.5) * 0.18;
       ctx.beginPath();
       c.points.forEach(([px, py], idx) => {
         if (idx === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       });
-      ctx.strokeStyle = "rgba(123, 245, 235, 0.22)";
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = `rgba(123, 245, 235, ${shimmer})`;
+      ctx.lineWidth = 1.15;
       ctx.stroke();
 
-      for (const [px, py] of c.points) {
+      c.points.forEach(([px, py], pIdx) => {
+        const starPulse = Math.sin(this.clockTime * 2.2 + pIdx + cIdx) * 0.5 + 0.5;
         ctx.beginPath();
-        ctx.arc(px, py, 2.3, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255, 238, 190, 0.78)";
+        ctx.arc(px, py, 4.5 + starPulse * 2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(245, 218, 148, ${0.08 + starPulse * 0.12})`;
         ctx.fill();
-      }
-    }
 
-    // Twinkling stars & 4-point star flares
+        ctx.beginPath();
+        ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 238, 190, 0.85)";
+        ctx.fill();
+      });
+    });
+
+    // Moving twinkling stars & 4-point star flares
     for (const star of this.stars) {
       const pulse = Math.sin(star.phase) * 0.5 + 0.5;
       const alpha = 0.28 + pulse * 0.68;
@@ -1080,18 +1151,53 @@ export class Game {
   _drawObservatoryArchitecture(ctx) {
     ctx.save();
 
-    // Decorative rotating meshed brass & copper gears in dome corners
+    // Layer 3: Decorative brass mechanical circles & rotating gears behind the Abacus Sanctuary
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(880, 72, 400, 648);
+    ctx.clip();
+    this._drawMechanicalCircle(ctx, 1074, 425, 224, this.clockTime * 0.04, 36);
+    this._drawMechanicalCircle(ctx, 1074, 425, 198, -this.clockTime * 0.06, 24);
+    this._drawGear(ctx, 904, 242, 42, 14, this.clockTime * 0.12, "brass");
+    this._drawGear(ctx, 1244, 608, 44, 14, -this.clockTime * 0.11, "copper");
+    ctx.restore();
+
+    // Decorative brass mechanical circles framing the Observatory Dome
+    this._drawMechanicalCircle(ctx, 432, 296, 264, this.clockTime * 0.025, 48);
+
+    // Decorative rotating meshed brass & copper gears in chamber corners
     for (const gear of this.decorativeGears) {
       this._drawGear(ctx, gear.x, gear.y, gear.r, gear.teeth, this.clockTime * gear.speed, gear.style);
     }
 
-    // Dome rib arches framing the chamber
-    ctx.strokeStyle = "rgba(199, 155, 75, 0.32)";
+    // Double dome rib arches framing the chamber
+    ctx.strokeStyle = "rgba(199, 155, 75, 0.34)";
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(24, 210);
     ctx.quadraticCurveTo(432, 18, 840, 210);
     ctx.stroke();
+
+    ctx.strokeStyle = "rgba(184, 108, 62, 0.24)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(24, 224);
+    ctx.quadraticCurveTo(432, 34, 840, 224);
+    ctx.stroke();
+
+    // Subtle golden sconce glows on chamber piers
+    for (const [sx, sy] of [
+      [30, 320],
+      [834, 320],
+    ]) {
+      const sconce = ctx.createRadialGradient(sx, sy, 2, sx, sy, 58);
+      sconce.addColorStop(0, "rgba(255, 214, 122, 0.22)");
+      sconce.addColorStop(1, "rgba(255, 214, 122, 0)");
+      ctx.fillStyle = sconce;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 58, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Brass bulkhead piers flanking the Observatory Chamber
     const pierGrad = ctx.createLinearGradient(0, 72, 24, 72);
@@ -1103,7 +1209,7 @@ export class Game {
     ctx.fillRect(0, 72, 24, 648);
     ctx.fillRect(838, 72, 10, 648);
 
-    // Antique brass chamber border with corner brackets
+    // Antique brass chamber border
     ctx.strokeStyle = "#b88c42";
     ctx.lineWidth = 2.2;
     ctx.strokeRect(24, 72, 816, 646);
@@ -1122,6 +1228,34 @@ export class Game {
     ctx.fillStyle = trimGrad;
     ctx.fillRect(24, 678, 816, 4);
 
+    ctx.restore();
+  }
+
+  _drawMechanicalCircle(ctx, cx, cy, radius, angle, ticks = 36) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.strokeStyle = "rgba(212, 175, 106, 0.22)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(184, 108, 62, 0.16)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let i = 0; i < ticks; i++) {
+      const a = (i / ticks) * Math.PI * 2;
+      const len = i % 3 === 0 ? 9 : 4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (radius - len), Math.sin(a) * (radius - len));
+      ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+      ctx.strokeStyle = i % 3 === 0 ? "rgba(240, 211, 148, 0.3)" : "rgba(212, 175, 106, 0.15)";
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
