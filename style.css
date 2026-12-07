@@ -117,6 +117,7 @@ body.hud-active #canvas-frame {
   height: 100%;
   outline: none;
   cursor: default;
+  touch-action: none;
 }
 
 /* Shared Brass HUD Panel Styling */

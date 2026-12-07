@@ -89,8 +89,8 @@ export class InputManager {
 
   getMovementState() {
     return {
-      left: this.keysDown.has("KeyA") || this.keysDown.has("ArrowLeft"),
-      right: this.keysDown.has("KeyD") || this.keysDown.has("ArrowRight"),
+      left: this.keysDown.has("KeyA"),
+      right: this.keysDown.has("KeyD"),
     };
   }
 }
@@ -136,6 +136,7 @@ export class Game {
     this.stateManager.subscribe((next, prev) => {
       if (prev === GameState.PLAYING && next !== GameState.PLAYING) {
         this.inputManager.clear();
+        this.abacus.cancelDrag();
       }
     });
     this.stars = this._createStarfield(135);
@@ -402,8 +403,12 @@ export class Game {
     } else if (event.type === "pointerdown") {
       this.inputManager.setPointer(event.x, event.y);
       this._handlePointerDown(event.x, event.y);
-    } else if (event.type === "blur") {
+    } else if (event.type === "pointerup") {
+      this.inputManager.setPointer(event.x, event.y);
+      this._handlePointerUp(event.x, event.y);
+    } else if (event.type === "pointercancel" || event.type === "blur") {
       this.inputManager.clear();
+      this.abacus.cancelDrag();
     } else if (event.type === "ui_action" && event.actionId) {
       this.audio.playButton();
       this._triggerUIAction(event.actionId);
@@ -471,13 +476,79 @@ export class Game {
       return;
     }
 
+    // Strict pause/overlay guard: block all gameplay input unless PLAYING
     if (state !== GameState.PLAYING) return;
 
-    if (code === "KeyW" || code === "ArrowUp" || code === "Space") {
+    // Player movement (W = Jump, S = Drop, A/D handled via InputManager)
+    if (code === "KeyW") {
       this.player.queueJump();
-    }
-    if (code === "KeyS" || code === "ArrowDown") {
+    } else if (code === "KeyS") {
       this.player.requestDropThrough();
+    }
+
+    // Arrow keys: navigate selectable Abacus beads
+    if (code === "ArrowLeft") {
+      this.abacus.moveSelection(-1, 0);
+      this.audio.playButton();
+      return;
+    }
+    if (code === "ArrowRight") {
+      this.abacus.moveSelection(1, 0);
+      this.audio.playButton();
+      return;
+    }
+    if (code === "ArrowUp") {
+      this.abacus.moveSelection(0, -1);
+      this.audio.playButton();
+      return;
+    }
+    if (code === "ArrowDown") {
+      this.abacus.moveSelection(0, 1);
+      this.audio.playButton();
+      return;
+    }
+
+    // Space: select/toggle currently highlighted bead
+    if (code === "Space") {
+      const res = this.abacus.toggleSelectedBead();
+      this.audio.playBeadClack(1 + (2 - res.rodIndex) * 0.12);
+      this.player.triggerStaffBeam(res.center.x, res.center.y);
+      return;
+    }
+
+    // Enter: confirm current Abacus selection
+    if (code === "Enter") {
+      const conf = this.abacus.confirmSelection();
+      const matched = conf.value === this.orrery.challenge.targetValue;
+      if (matched) {
+        this.audio.playLockReady();
+      } else {
+        this.audio.playButton();
+      }
+      this.player.triggerStaffBeam(conf.center.x, conf.center.y);
+      this._addPopup(
+        this.abacus.bounds.x + this.abacus.bounds.w / 2,
+        this.abacus.bounds.y + 12,
+        matched ? `CONFIRMED ${conf.value} · LOCK READY` : `SELECTED: ${String(conf.value).padStart(3, "0")}`,
+        matched ? "#8effd4" : "#ffe59e"
+      );
+      return;
+    }
+
+    // R: restart current level
+    if (code === "KeyR") {
+      this.audio.playButton();
+      this._loadLevel(this.levelIndex, true);
+      return;
+    }
+
+    // C: clear Abacus beads
+    if (code === "KeyC") {
+      if (this.abacus.getValue() !== 0) {
+        this.abacus.reset();
+        this.audio.playBeadClack(0.85);
+      }
+      return;
     }
 
     const rodKeyMap = { Digit1: 0, Digit2: 1, Digit3: 2 };
@@ -488,20 +559,28 @@ export class Game {
         this.audio.playBeadClack(1 + (2 - rodIndex) * 0.12);
         this.player.triggerStaffBeam(955 + rodIndex * 105, 390);
       }
-    } else if (code === "KeyR") {
-      if (this.abacus.getValue() !== 0) {
-        this.abacus.reset();
-        this.audio.playBeadClack(0.85);
-      }
     }
   }
 
   _handlePointerMove(x, y) {
     const state = this.stateManager.getState();
+
+    if (state === GameState.PLAYING && this.abacus.isDragging()) {
+      const dragRes = this.abacus.handlePointerMove(x, y);
+      if (dragRes.changed) {
+        const pitch = dragRes.rodIndex !== null ? 1 + (2 - dragRes.rodIndex) * 0.12 : 1;
+        this.audio.playBeadClack(pitch);
+        this.player.triggerStaffBeam(x, y);
+      }
+      this.canvas.style.cursor = "grabbing";
+      return;
+    }
+
     const uiHover = this.ui.handlePointerMove(x, y);
     let abacusHover = false;
     if (state === GameState.PLAYING) {
-      abacusHover = this.abacus.handlePointerMove(x, y);
+      const res = this.abacus.handlePointerMove(x, y);
+      abacusHover = res.hover;
     }
     this.canvas.style.cursor = uiHover || abacusHover ? "pointer" : "default";
   }
@@ -518,11 +597,33 @@ export class Game {
 
     if (state === GameState.PLAYING) {
       const res = this.abacus.handlePointerDown(x, y);
+      if (res.startedDrag) {
+        this.canvas.style.cursor = "grabbing";
+      }
       if (res.changed) {
         const pitch = res.rodIndex !== null ? 1 + (2 - res.rodIndex) * 0.12 : 1;
         this.audio.playBeadClack(pitch);
         this.player.triggerStaffBeam(x, y);
       }
+    }
+  }
+
+  _handlePointerUp(x, y) {
+    const state = this.stateManager.getState();
+    if (state !== GameState.PLAYING) {
+      this.abacus.cancelDrag();
+      return;
+    }
+
+    const res = this.abacus.handlePointerUp(x, y);
+    if (res.changed) {
+      const pitch = res.rodIndex !== null ? 1 + (2 - res.rodIndex) * 0.12 : 1;
+      this.audio.playBeadClack(pitch);
+      this.player.triggerStaffBeam(x, y);
+    }
+    if (res.released) {
+      const hoverRes = this.abacus.handlePointerMove(x, y);
+      this.canvas.style.cursor = hoverRes.hover ? "pointer" : "default";
     }
   }
 

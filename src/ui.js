@@ -342,7 +342,7 @@ export class UIManager {
 
     ctx.fillStyle = "rgba(244, 236, 216, 0.84)";
     ctx.font = "11.5px 'Trebuchet MS', sans-serif";
-    ctx.fillText("Click Beads / Steppers or Press [1] [2] [3]  ·  Clear: [R]", card.x + 14, card.y + 42);
+    ctx.fillText("Drag/Click Beads · Arrows+Space · Enter Confirm · [C] Clear", card.x + 14, card.y + 42);
 
     ctx.restore();
   }

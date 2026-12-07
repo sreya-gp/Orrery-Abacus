@@ -5,16 +5,21 @@ const LOGICAL_HEIGHT = 720;
 const FIXED_DT = 1 / 60;
 const MAX_FRAME_DT = 0.1;
 
+let isBootstrapped = false;
+let listenerController = null;
+
 /**
  * Bootstrap the HTML5 Canvas, responsive DPI/resize handling,
- * centralized input listeners, and fixed-timestep requestAnimationFrame loop.
+ * single-bound centralized input listeners, and fixed-timestep requestAnimationFrame loop.
  */
 function bootstrap() {
+  if (isBootstrapped) return;
   const canvas = document.getElementById("game-canvas");
   if (!canvas) {
     throw new Error("Orrery Abacus: #game-canvas element not found.");
   }
 
+  isBootstrapped = true;
   const ctx = canvas.getContext("2d");
   const game = new Game(canvas);
 
@@ -40,63 +45,163 @@ function bootstrap() {
   }
 
   function bindInputListeners() {
+    if (listenerController) {
+      listenerController.abort();
+    }
+    listenerController = new AbortController();
+    const { signal } = listenerController;
+
     const preventKeys = new Set([
       "ArrowUp",
       "ArrowDown",
       "ArrowLeft",
       "ArrowRight",
       "Space",
+      "PageUp",
+      "PageDown",
     ]);
 
-    window.addEventListener("keydown", (e) => {
-      if (preventKeys.has(e.code)) {
-        e.preventDefault();
-      }
-      game.handleInput({
-        type: "keydown",
-        code: e.code,
-        shiftKey: e.shiftKey,
-      });
-    });
+    let activePointerId = null;
 
-    window.addEventListener("keyup", (e) => {
-      game.handleInput({
-        type: "keyup",
-        code: e.code,
-        shiftKey: e.shiftKey,
-      });
-    });
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (preventKeys.has(e.code)) {
+          e.preventDefault();
+        }
+        game.handleInput({
+          type: "keydown",
+          code: e.code,
+          shiftKey: e.shiftKey,
+        });
+      },
+      { signal }
+    );
 
-    canvas.addEventListener("pointermove", (e) => {
-      const pos = toLogicalCoords(e.clientX, e.clientY);
-      game.handleInput({ type: "pointermove", x: pos.x, y: pos.y });
-    });
+    window.addEventListener(
+      "keyup",
+      (e) => {
+        game.handleInput({
+          type: "keyup",
+          code: e.code,
+          shiftKey: e.shiftKey,
+        });
+      },
+      { signal }
+    );
 
-    canvas.addEventListener("pointerdown", (e) => {
-      canvas.focus();
-      const pos = toLogicalCoords(e.clientX, e.clientY);
-      game.handleInput({ type: "pointerdown", x: pos.x, y: pos.y });
-    });
+    canvas.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        canvas.focus();
+        activePointerId = e.pointerId;
+        if (typeof canvas.setPointerCapture === "function") {
+          try {
+            canvas.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore capture errors on synthetic events.
+          }
+        }
+        const pos = toLogicalCoords(e.clientX, e.clientY);
+        game.handleInput({ type: "pointerdown", x: pos.x, y: pos.y });
+      },
+      { signal }
+    );
 
-    window.addEventListener("blur", () => {
-      game.handleInput({ type: "blur" });
-    });
+    window.addEventListener(
+      "pointermove",
+      (e) => {
+        if (e.target !== canvas && activePointerId !== e.pointerId) return;
+        const pos = toLogicalCoords(e.clientX, e.clientY);
+        game.handleInput({ type: "pointermove", x: pos.x, y: pos.y });
+      },
+      { signal }
+    );
+
+    window.addEventListener(
+      "pointerup",
+      (e) => {
+        if (activePointerId !== e.pointerId && e.target !== canvas) return;
+        if (
+          activePointerId === e.pointerId &&
+          typeof canvas.releasePointerCapture === "function"
+        ) {
+          try {
+            if (canvas.hasPointerCapture?.(e.pointerId)) {
+              canvas.releasePointerCapture(e.pointerId);
+            }
+          } catch {
+            // Ignore release errors.
+          }
+        }
+        activePointerId = null;
+        const pos = toLogicalCoords(e.clientX, e.clientY);
+        game.handleInput({ type: "pointerup", x: pos.x, y: pos.y });
+      },
+      { signal }
+    );
+
+    window.addEventListener(
+      "pointercancel",
+      () => {
+        activePointerId = null;
+        game.handleInput({ type: "pointercancel" });
+      },
+      { signal }
+    );
+
+    window.addEventListener(
+      "blur",
+      () => {
+        activePointerId = null;
+        game.handleInput({ type: "blur" });
+      },
+      { signal }
+    );
 
     const pauseBtn = document.getElementById("hud-btn-pause");
     if (pauseBtn) {
-      pauseBtn.addEventListener("click", () => {
-        game.handleInput({ type: "ui_action", actionId: "hud_pause" });
-        canvas.focus();
-      });
+      pauseBtn.addEventListener(
+        "click",
+        () => {
+          game.handleInput({ type: "ui_action", actionId: "hud_pause" });
+          canvas.focus();
+        },
+        { signal }
+      );
     }
 
     const restartBtn = document.getElementById("hud-btn-restart");
     if (restartBtn) {
-      restartBtn.addEventListener("click", () => {
-        game.handleInput({ type: "ui_action", actionId: "hud_restart" });
-        canvas.focus();
-      });
+      restartBtn.addEventListener(
+        "click",
+        () => {
+          game.handleInput({ type: "ui_action", actionId: "hud_restart" });
+          canvas.focus();
+        },
+        { signal }
+      );
     }
+
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) {
+          activePointerId = null;
+          game.handleInput({ type: "blur" });
+          if (game.stateManager.is(GameState.PLAYING)) {
+            game.stateManager.setState(GameState.PAUSED);
+          }
+        } else {
+          lastTimestamp = performance.now();
+          accumulator = 0;
+        }
+      },
+      { signal }
+    );
+
+    window.addEventListener("resize", syncCanvasResolution, { signal });
   }
 
   /** Separate simulation update step. */
@@ -126,19 +231,6 @@ function bootstrap() {
     requestAnimationFrame(gameLoop);
   }
 
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      game.handleInput({ type: "blur" });
-      if (game.stateManager.is(GameState.PLAYING)) {
-        game.stateManager.setState(GameState.PAUSED);
-      }
-    } else {
-      lastTimestamp = performance.now();
-      accumulator = 0;
-    }
-  });
-
-  window.addEventListener("resize", syncCanvasResolution);
   if (typeof ResizeObserver !== "undefined") {
     const frame = document.getElementById("canvas-frame") || canvas;
     const ro = new ResizeObserver(() => syncCanvasResolution());
@@ -149,4 +241,4 @@ function bootstrap() {
   requestAnimationFrame(gameLoop);
 }
 
-window.addEventListener("DOMContentLoaded", bootstrap);
+window.addEventListener("DOMContentLoaded", bootstrap, { once: true });
