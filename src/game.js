@@ -331,10 +331,12 @@ export class Game {
     this.particles = [];
     this.floatingPopups = [];
 
+    const challenge = this.levelManager.createChallenge(index, 0);
     this.orrery.configure(level);
-    this.orrery.setChallenge(this.levelManager.createChallenge(index, 0));
+    this.orrery.setChallenge(challenge);
     this.tide.reset(level);
     this.abacus.reset();
+    this.abacus.syncTargets(challenge.columnTargets ?? challenge.targetValue);
     this.player.reset(level.spawn.x, level.spawn.y);
 
     this.motes = [];
@@ -859,9 +861,12 @@ export class Game {
         this.stateManager.setState(GameState.LEVEL_COMPLETE);
       }
     } else {
-      this.orrery.setChallenge(
-        this.levelManager.createChallenge(this.levelIndex, this.alignmentsDone)
+      const nextChallenge = this.levelManager.createChallenge(
+        this.levelIndex,
+        this.alignmentsDone
       );
+      this.orrery.setChallenge(nextChallenge);
+      this.abacus.syncTargets(nextChallenge.columnTargets ?? nextChallenge.targetValue);
     }
   }
 
@@ -939,20 +944,16 @@ export class Game {
   }
 
   getBalancedColumns() {
-    const target = Math.max(0, Math.min(999, this.orrery.challenge.targetValue));
-    const targetDigits = [
-      Math.floor(target / 100),
-      Math.floor((target % 100) / 10),
-      target % 10,
-    ];
-    const currentDigits = [
-      this.abacus.getRodDigit(0),
-      this.abacus.getRodDigit(1),
-      this.abacus.getRodDigit(2),
-    ];
-    const flags = currentDigits.map((d, idx) => d === targetDigits[idx]);
-    const count = flags.filter(Boolean).length;
-    return { count, flags, currentDigits, targetDigits };
+    this.abacus.syncTargets(
+      this.orrery.challenge.columnTargets ?? this.orrery.challenge.targetValue
+    );
+    const summary = this.abacus.getBalanceSummary();
+    return {
+      count: summary.balancedCount,
+      flags: summary.columns.map((c) => c.balanced),
+      currentDigits: summary.columns.map((c) => c.current),
+      targetDigits: summary.columns.map((c) => c.target),
+    };
   }
 
   /** Separate full-frame render pipeline. */

@@ -1,39 +1,273 @@
+// ============================================================================
+// PURE REUSABLE ABACUS DATA & MATHEMATICAL SYSTEM (Canvas-Independent)
+// ============================================================================
+
+const DEFAULT_ROMAN = ["C", "X", "I", "IV", "V", "VI"];
+
 /**
- * Dedicated Mechanical Brass & Copper Abacus Instrument Bay (Hundreds, Tens, Ones).
+ * Create a configurable abacus data structure.
+ * Supports arbitrary numbers of columns, multiple beads per column,
+ * individual bead positions & numerical values, and per-column target values.
+ *
+ * @param {object} [config]
+ * @param {number} [config.columnCount=3] Number of vertical columns.
+ * @param {number} [config.heavenBeadsPerColumn=1] Upper beads per column (value 5).
+ * @param {number} [config.earthBeadsPerColumn=4] Lower beads per column (value 1).
+ * @param {number[]} [config.targetValues] Optional initial target values per column.
+ * @param {number[]} [config.multipliers] Optional place-value multipliers per column.
+ * @param {Array} [config.columns] Optional explicit per-column descriptors.
+ */
+export function createAbacus(config = {}) {
+  const columnCount = Math.max(
+    1,
+    config.columns ? config.columns.length : (config.columnCount ?? 3)
+  );
+  const heavenCount = Math.max(0, config.heavenBeadsPerColumn ?? 1);
+  const earthCount = Math.max(0, config.earthBeadsPerColumn ?? 4);
+  const heavenValue = config.heavenValue ?? 5;
+  const earthValue = config.earthValue ?? 1;
+
+  const columns = Array.from({ length: columnCount }, (_, colIdx) => {
+    const custom = config.columns?.[colIdx];
+    const defaultMultiplier = Math.pow(10, columnCount - 1 - colIdx);
+    const multiplier =
+      custom?.multiplier ?? config.multipliers?.[colIdx] ?? defaultMultiplier;
+    const label = custom?.label ?? `×${multiplier}`;
+    const romanLabel =
+      custom?.romanLabel ?? DEFAULT_ROMAN[colIdx] ?? `#${colIdx + 1}`;
+    const targetValue =
+      custom?.targetValue ?? config.targetValues?.[colIdx] ?? 0;
+
+    let beads;
+    if (Array.isArray(custom?.beads)) {
+      beads = custom.beads.map((b, bIdx) => ({
+        id: b.id ?? `c${colIdx}_b${bIdx}`,
+        kind: b.kind ?? (b.value >= 5 ? "heaven" : "earth"),
+        value: Number(b.value ?? 1),
+        position: clampUnit(b.position ?? 0),
+        anim: clampUnit(b.position ?? 0),
+      }));
+    } else {
+      beads = [];
+      for (let h = 0; h < heavenCount; h++) {
+        beads.push({
+          id: `c${colIdx}_h${h}`,
+          kind: "heaven",
+          value: heavenValue,
+          position: 0,
+          anim: 0,
+        });
+      }
+      for (let e = 0; e < earthCount; e++) {
+        beads.push({
+          id: `c${colIdx}_e${e}`,
+          kind: "earth",
+          value: earthValue,
+          position: 0,
+          anim: 0,
+        });
+      }
+    }
+
+    return {
+      index: colIdx,
+      label,
+      romanLabel,
+      multiplier,
+      targetValue,
+      beads,
+    };
+  });
+
+  return {
+    columnCount,
+    columns,
+  };
+}
+
+function clampUnit(value) {
+  return Math.max(0, Math.min(1, Number(value) || 0));
+}
+
+/**
+ * Calculate the current numerical total for a single abacus column.
+ * Any bead with position >= 0.5 is engaged and contributes its defined value.
+ */
+export function calculateColumnTotal(column) {
+  if (!column || !Array.isArray(column.beads)) return 0;
+  let total = 0;
+  for (const bead of column.beads) {
+    if (bead.position >= 0.5) {
+      total += bead.value;
+    }
+  }
+  return total;
+}
+
+/** Calculate current numerical totals for every column in the abacus. */
+export function calculateAllTotals(abacus) {
+  if (!abacus || !Array.isArray(abacus.columns)) return [];
+  return abacus.columns.map((col) => calculateColumnTotal(col));
+}
+
+/** Calculate the combined weighted numerical value across all columns. */
+export function calculateAbacusValue(abacus) {
+  if (!abacus || !Array.isArray(abacus.columns)) return 0;
+  let sum = 0;
+  for (const col of abacus.columns) {
+    sum += calculateColumnTotal(col) * (col.multiplier ?? 1);
+  }
+  return sum;
+}
+
+/**
+ * Update a bead's position (0 = rest, 1 = active) and return the new column total.
+ */
+export function updateBeadPosition(abacus, colIndex, beadIndex, position) {
+  const col = abacus?.columns?.[colIndex];
+  const bead = col?.beads?.[beadIndex];
+  if (!bead) return 0;
+  bead.position = clampUnit(position);
+  return calculateColumnTotal(col);
+}
+
+/** Update target numerical values for each column (array or integer split across place values). */
+export function setTargetValues(abacus, targets) {
+  if (!abacus || !Array.isArray(abacus.columns)) return;
+  if (Array.isArray(targets)) {
+    abacus.columns.forEach((col, i) => {
+      if (targets[i] !== undefined) {
+        col.targetValue = Math.max(0, Math.round(Number(targets[i]) || 0));
+      }
+    });
+    return;
+  }
+  let remaining = Math.max(0, Math.round(Number(targets) || 0));
+  for (const col of abacus.columns) {
+    const mult = col.multiplier || 1;
+    col.targetValue = Math.floor(remaining / mult);
+    remaining %= mult;
+  }
+}
+
+/** Reset all bead positions in the abacus to 0 (inactive). */
+export function resetAbacus(abacus) {
+  if (!abacus || !Array.isArray(abacus.columns)) return abacus;
+  for (const col of abacus.columns) {
+    for (const bead of col.beads) {
+      bead.position = 0;
+      bead.anim = 0;
+    }
+  }
+  return abacus;
+}
+
+/** Check whether a single column's total equals its target value. */
+export function isColumnBalanced(abacus, colIndex) {
+  const col = abacus?.columns?.[colIndex];
+  if (!col) return false;
+  return calculateColumnTotal(col) === col.targetValue;
+}
+
+/** Return per-column balance status, balanced count, totals, and targets. */
+export function checkColumnBalance(abacus) {
+  if (!abacus || !Array.isArray(abacus.columns)) {
+    return { balancedCount: 0, totalColumns: 0, allBalanced: false, columns: [] };
+  }
+  const columns = abacus.columns.map((col, idx) => {
+    const current = calculateColumnTotal(col);
+    const target = col.targetValue;
+    return {
+      index: idx,
+      current,
+      target,
+      balanced: current === target,
+    };
+  });
+  const balancedCount = columns.filter((c) => c.balanced).length;
+  return {
+    balancedCount,
+    totalColumns: columns.length,
+    allBalanced: columns.length > 0 && balancedCount === columns.length,
+    columns,
+  };
+}
+
+/** Set a column's beads cleanly to represent a non-negative integer digit. */
+export function setColumnDigit(abacus, colIndex, digit) {
+  const col = abacus?.columns?.[colIndex];
+  if (!col) return false;
+  const prev = calculateColumnTotal(col);
+  let remaining = Math.max(0, Math.round(digit));
+
+  // Engage heaven beads first, then earth beads
+  for (const bead of col.beads) {
+    if (bead.kind === "heaven") {
+      if (remaining >= bead.value) {
+        bead.position = 1;
+        remaining -= bead.value;
+      } else {
+        bead.position = 0;
+      }
+    }
+  }
+  for (const bead of col.beads) {
+    if (bead.kind !== "heaven") {
+      if (remaining >= bead.value) {
+        bead.position = 1;
+        remaining -= bead.value;
+      } else {
+        bead.position = 0;
+      }
+    }
+  }
+  return prev !== calculateColumnTotal(col);
+}
+
+// ============================================================================
+// CANVAS RENDERER & INTERACTIVE SOROBAN BAY CONTROLLER
+// ============================================================================
+
+/**
+ * Interactive Brass & Copper Abacus Instrument Bay (renders an Abacus data model).
  * Supports mouse click, drag, and release of beads, plus keyboard cursor navigation.
  */
 export class Abacus {
-  constructor() {
+  constructor(config = {}) {
     this.bounds = { x: 886, y: 222, w: 376, h: 406 };
-    this.labels = ["×100", "×10", "×1"];
-    this.romanLabels = ["C", "X", "I"];
-    this.rods = this._createRods();
+    this.model = createAbacus({
+      columnCount: config.columnCount ?? 3,
+      heavenBeadsPerColumn: config.heavenBeadsPerColumn ?? 1,
+      earthBeadsPerColumn: config.earthBeadsPerColumn ?? 4,
+      targetValues: config.targetValues ?? [0, 0, 0],
+    });
+    this.labels = this.model.columns.map((c) => c.label);
+    this.romanLabels = this.model.columns.map((c) => c.romanLabel);
     this.hoverTarget = null;
     this.clearHover = false;
     this.matchFlash = 0;
 
     // Selection & drag state
-    this.selectedBead = { rod: 2, row: 1 }; // row 0 = heaven, rows 1..4 = earth 0..3
+    this.selectedBead = { rod: Math.max(0, this.model.columnCount - 1), row: 1 };
     this.dragState = null;
     this.confirmFlash = 0;
     this.selectionPulse = 0;
   }
 
-  _createRods() {
-    return [0, 1, 2].map(() => ({
-      heaven: false,
-      earth: 0,
-      heavenAnim: 0,
-      earthAnim: [0, 0, 0, 0],
-    }));
+  get columnCount() {
+    return this.model.columnCount;
   }
 
   reset() {
-    this.rods = this._createRods();
+    resetAbacus(this.model);
     this.hoverTarget = null;
     this.dragState = null;
     this.matchFlash = 0;
     this.confirmFlash = 0;
+  }
+
+  syncTargets(targets) {
+    setTargetValues(this.model, targets);
   }
 
   cancelDrag() {
@@ -44,20 +278,37 @@ export class Abacus {
     return Boolean(this.dragState);
   }
 
+  _getHeavenBead(colIndex) {
+    return this.model.columns[colIndex]?.beads.find((b) => b.kind === "heaven") || null;
+  }
+
+  _getEarthBeads(colIndex) {
+    return this.model.columns[colIndex]?.beads.filter((b) => b.kind === "earth") || [];
+  }
+
+  _getEarthActiveCount(colIndex) {
+    return this._getEarthBeads(colIndex).filter((b) => b.position >= 0.5).length;
+  }
+
+  _setEarthActiveCount(colIndex, count) {
+    const col = this.model.columns[colIndex];
+    if (!col) return;
+    let earthIdx = 0;
+    col.beads.forEach((bead, beadIndex) => {
+      if (bead.kind === "earth") {
+        updateBeadPosition(this.model, colIndex, beadIndex, earthIdx < count ? 1 : 0);
+        earthIdx += 1;
+      }
+    });
+  }
+
   getRodDigit(rodIndex) {
-    const rod = this.rods[rodIndex];
-    if (!rod) return 0;
-    return (rod.heaven ? 5 : 0) + rod.earth;
+    const col = this.model.columns[rodIndex];
+    return col ? calculateColumnTotal(col) : 0;
   }
 
   setRodDigit(rodIndex, digit) {
-    const clamped = Math.max(0, Math.min(9, digit));
-    const rod = this.rods[rodIndex];
-    if (!rod) return false;
-    const prev = this.getRodDigit(rodIndex);
-    rod.heaven = clamped >= 5;
-    rod.earth = clamped % 5;
-    return prev !== clamped;
+    return setColumnDigit(this.model, rodIndex, Math.max(0, Math.min(9, digit)));
   }
 
   stepRod(rodIndex, delta) {
@@ -68,21 +319,22 @@ export class Abacus {
   }
 
   getValue() {
-    return (
-      this.getRodDigit(0) * 100 +
-      this.getRodDigit(1) * 10 +
-      this.getRodDigit(2)
-    );
+    return calculateAbacusValue(this.model);
   }
 
-  /** Move keyboard bead cursor across rods (dRod) and rows (dRow). */
+  getBalanceSummary() {
+    return checkColumnBalance(this.model);
+  }
+
+  /** Move keyboard bead cursor across columns (dRod) and rows (dRow). */
   moveSelection(dRod, dRow) {
-    this.selectedBead.rod = (this.selectedBead.rod + dRod + 3) % 3;
-    this.selectedBead.row = (this.selectedBead.row + dRow + 5) % 5;
+    const cols = this.model.columnCount;
+    const rows = (this.model.columns[this.selectedBead.rod]?.beads.length ?? 5);
+    this.selectedBead.rod = (this.selectedBead.rod + dRod + cols) % cols;
+    this.selectedBead.row = (this.selectedBead.row + dRow + rows) % rows;
     return { ...this.selectedBead };
   }
 
-  /** Get logical center coordinates of the currently selected bead. */
   getSelectedBeadCenter() {
     const layout = this._getLayout();
     const { rod, row } = this.selectedBead;
@@ -93,15 +345,17 @@ export class Abacus {
     return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
   }
 
-  /** Toggle the bead currently highlighted by the selection cursor. */
   toggleSelectedBead() {
     const { rod, row } = this.selectedBead;
     if (row === 0) {
-      this.rods[rod].heaven = !this.rods[rod].heaven;
+      const hBead = this._getHeavenBead(rod);
+      if (hBead) {
+        updateBeadPosition(this.model, rod, 0, hBead.position >= 0.5 ? 0 : 1);
+      }
     } else {
       const b = row - 1;
-      const rObj = this.rods[rod];
-      rObj.earth = b < rObj.earth ? b : b + 1;
+      const activeCount = this._getEarthActiveCount(rod);
+      this._setEarthActiveCount(rod, b < activeCount ? b : b + 1);
     }
     return {
       changed: true,
@@ -110,7 +364,6 @@ export class Abacus {
     };
   }
 
-  /** Trigger visual confirmation feedback on the Abacus and selected bead. */
   confirmSelection() {
     this.confirmFlash = 0.55;
     return {
@@ -122,16 +375,17 @@ export class Abacus {
 
   _getLayout() {
     const { x, y, w, h } = this.bounds;
+    const cols = this.model.columnCount;
     const innerX = x + 28;
     const innerW = w - 56;
-    const frameTop = y + 46;
-    const frameBottom = y + h - 98;
-    const barY = frameTop + 72;
-    const beadW = 54;
+    const frameTop = y + 54;
+    const frameBottom = y + h - 94;
+    const barY = frameTop + 66;
+    const beadW = Math.min(54, Math.floor((innerW / cols) * 0.62));
     const beadH = 22;
-    const colSpacing = innerW / 3;
+    const colSpacing = innerW / cols;
 
-    const rodXs = [0, 1, 2].map((i) => innerX + colSpacing * (i + 0.5));
+    const rodXs = Array.from({ length: cols }, (_, i) => innerX + colSpacing * (i + 0.5));
     const clearBtn = { x: x + w - 108, y: y + h - 36, w: 88, h: 26 };
 
     return {
@@ -148,24 +402,24 @@ export class Abacus {
   }
 
   _getHeavenTrack(layout) {
-    const restY = layout.frameTop + 10;
-    const activeY = layout.barY - layout.beadH - 9;
+    const restY = layout.frameTop + 8;
+    const activeY = layout.barY - layout.beadH - 8;
     return { restY, activeY };
   }
 
   _getEarthTrack(beadIndex, layout) {
     const gap = 5;
     const step = layout.beadH + gap;
-    const activeY = layout.barY + 10 + beadIndex * step;
-    const restY = layout.frameBottom - 10 - (4 - beadIndex) * step + gap;
+    const activeY = layout.barY + 9 + beadIndex * step;
+    const restY = layout.frameBottom - 8 - (4 - beadIndex) * step + gap;
     return { restY, activeY };
   }
 
   _getHeavenBeadRect(rodIndex, layout, useAnim = false) {
-    const rod = this.rods[rodIndex];
+    const hBead = this._getHeavenBead(rodIndex);
     const cx = layout.rodXs[rodIndex];
     const { restY, activeY } = this._getHeavenTrack(layout);
-    const t = useAnim ? rod.heavenAnim : rod.heaven ? 1 : 0;
+    const t = hBead ? (useAnim ? hBead.anim : hBead.position >= 0.5 ? 1 : 0) : 0;
     const topY = restY + (activeY - restY) * t;
     return {
       x: cx - layout.beadW / 2,
@@ -176,11 +430,10 @@ export class Abacus {
   }
 
   _getEarthBeadRect(rodIndex, beadIndex, layout, useAnim = false) {
-    const rod = this.rods[rodIndex];
+    const eBead = this._getEarthBeads(rodIndex)[beadIndex];
     const cx = layout.rodXs[rodIndex];
     const { restY, activeY } = this._getEarthTrack(beadIndex, layout);
-    const active = beadIndex < rod.earth ? 1 : 0;
-    const t = useAnim ? rod.earthAnim[beadIndex] : active;
+    const t = eBead ? (useAnim ? eBead.anim : eBead.position >= 0.5 ? 1 : 0) : 0;
     const topY = restY + (activeY - restY) * t;
     return {
       x: cx - layout.beadW / 2,
@@ -192,7 +445,7 @@ export class Abacus {
 
   _getStepperRects(rodIndex, layout) {
     const cx = layout.rodXs[rodIndex];
-    const y = layout.frameBottom + 44;
+    const y = layout.frameBottom + 42;
     return {
       minus: { x: cx - 34, y, w: 24, h: 20 },
       plus: { x: cx + 10, y, w: 24, h: 20 },
@@ -226,21 +479,26 @@ export class Abacus {
 
       if (drag.moved) {
         const t = this._computeDragNormalized(py, drag, layout);
-        const rod = this.rods[drag.rod];
         let changed = false;
 
         if (drag.type === "heaven") {
-          rod.heavenAnim = t;
-          const nextActive = t >= 0.5;
-          if (rod.heaven !== nextActive) {
-            rod.heaven = nextActive;
-            changed = true;
+          const hBead = this._getHeavenBead(drag.rod);
+          if (hBead) {
+            const wasActive = hBead.position >= 0.5;
+            hBead.anim = t;
+            updateBeadPosition(this.model, drag.rod, 0, t);
+            changed = wasActive !== (t >= 0.5);
           }
         } else {
+          const eBeads = this._getEarthBeads(drag.rod);
+          const targetBead = eBeads[drag.bead];
+          if (targetBead) {
+            targetBead.anim = t;
+          }
+          const prevCount = this._getEarthActiveCount(drag.rod);
           const nextEarth = t >= 0.5 ? drag.bead + 1 : drag.bead;
-          rod.earthAnim[drag.bead] = t;
-          if (rod.earth !== nextEarth) {
-            rod.earth = nextEarth;
+          if (prevCount !== nextEarth) {
+            this._setEarthActiveCount(drag.rod, nextEarth);
             changed = true;
           }
         }
@@ -262,12 +520,13 @@ export class Abacus {
       return { hover: false, dragging: false, changed: false, rodIndex: null };
     }
 
-    for (let r = 0; r < 3; r++) {
+    for (let r = 0; r < this.model.columnCount; r++) {
       if (this._hitRect(px, py, this._getHeavenBeadRect(r, layout, true))) {
         this.hoverTarget = { type: "heaven", rod: r };
         return { hover: true, dragging: false, changed: false, rodIndex: r };
       }
-      for (let b = 0; b < 4; b++) {
+      const earthCount = this._getEarthBeads(r).length;
+      for (let b = 0; b < earthCount; b++) {
         if (this._hitRect(px, py, this._getEarthBeadRect(r, b, layout, true))) {
           this.hoverTarget = { type: "earth", rod: r, bead: b };
           return { hover: true, dragging: false, changed: false, rodIndex: r };
@@ -295,7 +554,7 @@ export class Abacus {
       return { changed: hadValue, rodIndex: 1, startedDrag: false };
     }
 
-    for (let r = 0; r < 3; r++) {
+    for (let r = 0; r < this.model.columnCount; r++) {
       if (this._hitRect(px, py, this._getHeavenBeadRect(r, layout, true))) {
         this.selectedBead = { rod: r, row: 0 };
         this.dragState = {
@@ -307,7 +566,8 @@ export class Abacus {
         };
         return { changed: false, rodIndex: r, startedDrag: true };
       }
-      for (let b = 0; b < 4; b++) {
+      const earthCount = this._getEarthBeads(r).length;
+      for (let b = 0; b < earthCount; b++) {
         if (this._hitRect(px, py, this._getEarthBeadRect(r, b, layout, true))) {
           this.selectedBead = { rod: r, row: b + 1 };
           this.dragState = {
@@ -343,27 +603,34 @@ export class Abacus {
     let changed = false;
 
     if (!drag.moved) {
-      // Pure click toggles the selected bead
       if (drag.type === "heaven") {
-        this.rods[drag.rod].heaven = !this.rods[drag.rod].heaven;
-        changed = true;
+        const hBead = this._getHeavenBead(drag.rod);
+        if (hBead) {
+          updateBeadPosition(this.model, drag.rod, 0, hBead.position >= 0.5 ? 0 : 1);
+          changed = true;
+        }
       } else {
-        const rod = this.rods[drag.rod];
-        rod.earth = drag.bead < rod.earth ? drag.bead : drag.bead + 1;
+        const activeCount = this._getEarthActiveCount(drag.rod);
+        this._setEarthActiveCount(
+          drag.rod,
+          drag.bead < activeCount ? drag.bead : drag.bead + 1
+        );
         changed = true;
       }
     } else {
       const t = this._computeDragNormalized(py, drag, layout);
       if (drag.type === "heaven") {
-        const nextActive = t >= 0.5;
-        if (this.rods[drag.rod].heaven !== nextActive) {
-          this.rods[drag.rod].heaven = nextActive;
-          changed = true;
+        const hBead = this._getHeavenBead(drag.rod);
+        if (hBead) {
+          const prev = hBead.position >= 0.5;
+          updateBeadPosition(this.model, drag.rod, 0, t >= 0.5 ? 1 : 0);
+          changed = prev !== (t >= 0.5);
         }
       } else {
+        const prevCount = this._getEarthActiveCount(drag.rod);
         const nextEarth = t >= 0.5 ? drag.bead + 1 : drag.bead;
-        if (this.rods[drag.rod].earth !== nextEarth) {
-          this.rods[drag.rod].earth = nextEarth;
+        if (prevCount !== nextEarth) {
+          this._setEarthActiveCount(drag.rod, nextEarth);
           changed = true;
         }
       }
@@ -380,19 +647,20 @@ export class Abacus {
     }
 
     const ease = Math.min(1, dt * 16);
-    for (let r = 0; r < 3; r++) {
-      const rod = this.rods[r];
+    for (let r = 0; r < this.model.columnCount; r++) {
+      const hBead = this._getHeavenBead(r);
       const draggingHeaven =
         this.dragState &&
         this.dragState.moved &&
         this.dragState.type === "heaven" &&
         this.dragState.rod === r;
-      if (!draggingHeaven) {
-        const targetH = rod.heaven ? 1 : 0;
-        rod.heavenAnim += (targetH - rod.heavenAnim) * ease;
+      if (hBead && !draggingHeaven) {
+        const targetH = hBead.position >= 0.5 ? 1 : 0;
+        hBead.anim += (targetH - hBead.anim) * ease;
       }
 
-      for (let b = 0; b < 4; b++) {
+      const eBeads = this._getEarthBeads(r);
+      eBeads.forEach((bead, b) => {
         const draggingEarth =
           this.dragState &&
           this.dragState.moved &&
@@ -400,10 +668,10 @@ export class Abacus {
           this.dragState.rod === r &&
           this.dragState.bead === b;
         if (!draggingEarth) {
-          const targetE = b < rod.earth ? 1 : 0;
-          rod.earthAnim[b] += (targetE - rod.earthAnim[b]) * ease;
+          const targetE = bead.position >= 0.5 ? 1 : 0;
+          bead.anim += (targetE - bead.anim) * ease;
         }
-      }
+      });
     }
 
     if (isMatched) {
@@ -414,14 +682,19 @@ export class Abacus {
   }
 
   draw(ctx, targetValue) {
+    if (targetValue !== undefined) {
+      this.syncTargets(targetValue);
+    }
+
     const { x, y, w, h } = this.bounds;
     const layout = this._getLayout();
     const currentValue = this.getValue();
-    const isMatched = currentValue === targetValue;
+    const balance = this.getBalanceSummary();
+    const isMatched = balance.allBalanced;
 
     ctx.save();
 
-    // Dedicated Abacus Instrument Bay backing with subtle drop shadow
+    // Dedicated Abacus Instrument Bay backing
     ctx.save();
     ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
     ctx.shadowBlur = 16;
@@ -445,14 +718,12 @@ export class Abacus {
       ctx.stroke();
     }
 
-    // Decorative antique brass corner rivets
-    const corners = [
+    for (const [cx, cy] of [
       [x + 12, y + 12],
       [x + w - 12, y + 12],
       [x + 12, y + h - 12],
       [x + w - 12, y + h - 12],
-    ];
-    for (const [cx, cy] of corners) {
+    ]) {
       ctx.beginPath();
       ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
       ctx.fillStyle = "#e3ba6b";
@@ -472,11 +743,7 @@ export class Abacus {
     ctx.font = "bold 14px Georgia, serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("CELESTIAL SOROBAN BAY", x + w / 2, y + 20);
-
-    ctx.fillStyle = "rgba(212, 175, 106, 0.72)";
-    ctx.font = "11px 'Trebuchet MS', sans-serif";
-    ctx.fillText("Drag/Click Beads · Arrows + Space · Enter Confirm", x + w / 2, y + 35);
+    ctx.fillText("CELESTIAL SOROBAN BAY", x + w / 2, y + 17);
 
     // Recessed Obsidian/Walnut Soroban Frame
     const wellGrad = ctx.createLinearGradient(0, layout.frameTop, 0, layout.frameBottom);
@@ -497,28 +764,62 @@ export class Abacus {
     ctx.fill();
     ctx.stroke();
 
-    // Subtle engraved mechanical vertical hairline grooves behind rods
-    for (let gx = layout.innerX + 10; gx < layout.innerX + layout.innerW; gx += 18) {
+    // Per-column highlight glow + Target Values displayed directly above each column
+    for (let r = 0; r < this.model.columnCount; r++) {
+      const rx = layout.rodXs[r];
+      const colInfo = balance.columns[r];
+      const colBalanced = Boolean(colInfo?.balanced);
+
+      // Subtle emerald column glow when balanced
+      if (colBalanced) {
+        const colGlow = ctx.createLinearGradient(rx, layout.frameTop, rx, layout.frameBottom);
+        colGlow.addColorStop(0, "rgba(110, 255, 200, 0.14)");
+        colGlow.addColorStop(0.5, "rgba(110, 255, 200, 0.08)");
+        colGlow.addColorStop(1, "rgba(110, 255, 200, 0.14)");
+        ctx.fillStyle = colGlow;
+        ctx.fillRect(rx - 36, layout.frameTop + 2, 72, layout.frameBottom - layout.frameTop - 4);
+      }
+
+      // Target Value medallion directly above each column
+      const badgeY = layout.frameTop - 13;
+      ctx.fillStyle = colBalanced ? "rgba(20, 74, 62, 0.94)" : "rgba(12, 16, 42, 0.94)";
+      ctx.strokeStyle = colBalanced ? "#6effc8" : "#cfa252";
+      ctx.lineWidth = colBalanced ? 1.8 : 1.3;
       ctx.beginPath();
-      ctx.moveTo(gx, layout.frameTop + 4);
-      ctx.lineTo(gx, layout.frameBottom - 4);
-      ctx.strokeStyle = "rgba(212, 175, 106, 0.04)";
-      ctx.lineWidth = 1;
+      ctx.roundRect(rx - 36, badgeY - 10, 72, 20, 6);
+      ctx.fill();
       ctx.stroke();
+
+      ctx.fillStyle = colBalanced ? "#98ffda" : "#ffe6a6";
+      ctx.font = "bold 11px Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        `TARGET ${colInfo ? colInfo.target : 0}${colBalanced ? " ✓" : ""}`,
+        rx,
+        badgeY + 0.5
+      );
     }
 
-    // Vertical brass rods
-    for (let r = 0; r < 3; r++) {
+    // Vertical brass rods (glowing emerald-gold when balanced)
+    for (let r = 0; r < this.model.columnCount; r++) {
       const rx = layout.rodXs[r];
+      const colBalanced = Boolean(balance.columns[r]?.balanced);
       const rodGrad = ctx.createLinearGradient(rx - 4, 0, rx + 4, 0);
-      rodGrad.addColorStop(0, "#664818");
-      rodGrad.addColorStop(0.45, "#f5da9a");
-      rodGrad.addColorStop(1, "#5c3f14");
+      if (colBalanced) {
+        rodGrad.addColorStop(0, "#297a66");
+        rodGrad.addColorStop(0.5, "#98ffda");
+        rodGrad.addColorStop(1, "#297a66");
+      } else {
+        rodGrad.addColorStop(0, "#664818");
+        rodGrad.addColorStop(0.45, "#f5da9a");
+        rodGrad.addColorStop(1, "#5c3f14");
+      }
       ctx.fillStyle = rodGrad;
       ctx.fillRect(rx - 3, layout.frameTop + 2, 6, layout.frameBottom - layout.frameTop - 4);
     }
 
-    // Horizontal Reckoning Bar with bevel highlight
+    // Horizontal Reckoning Bar
     const barGrad = ctx.createLinearGradient(0, layout.barY - 5, 0, layout.barY + 5);
     barGrad.addColorStop(0, "#f8dfa6");
     barGrad.addColorStop(0.5, "#b78534");
@@ -527,7 +828,8 @@ export class Abacus {
     ctx.fillRect(layout.innerX - 11, layout.barY - 5, layout.innerW + 22, 10);
 
     // Beads + Selection Feedback
-    for (let r = 0; r < 3; r++) {
+    for (let r = 0; r < this.model.columnCount; r++) {
+      const hBead = this._getHeavenBead(r);
       const hRect = this._getHeavenBeadRect(r, layout, true);
       const hHover =
         this.hoverTarget &&
@@ -538,11 +840,20 @@ export class Abacus {
         this.dragState &&
         this.dragState.type === "heaven" &&
         this.dragState.rod === r;
-      this._drawBead(ctx, hRect, this.rods[r].heaven, true, hHover, hSelected, hDragged);
+      this._drawBead(
+        ctx,
+        hRect,
+        Boolean(hBead && hBead.position >= 0.5),
+        true,
+        hHover,
+        hSelected,
+        hDragged
+      );
 
-      for (let b = 0; b < 4; b++) {
+      const eBeads = this._getEarthBeads(r);
+      for (let b = 0; b < eBeads.length; b++) {
         const eRect = this._getEarthBeadRect(r, b, layout, true);
-        const isActive = b < this.rods[r].earth;
+        const isActive = eBeads[b].position >= 0.5;
         const eHover =
           this.hoverTarget &&
           this.hoverTarget.type === "earth" &&
@@ -557,17 +868,24 @@ export class Abacus {
         this._drawBead(ctx, eRect, isActive, false, eHover, eSelected, eDragged);
       }
 
-      // Column label & digit readout
       const rx = layout.rodXs[r];
-      ctx.fillStyle =
-        this.selectedBead.rod === r ? "#98ffda" : "rgba(212, 175, 106, 0.78)";
+      const colBalanced = Boolean(balance.columns[r]?.balanced);
+      ctx.fillStyle = colBalanced
+        ? "#8effd4"
+        : this.selectedBead.rod === r
+          ? "#ffe59e"
+          : "rgba(212, 175, 106, 0.78)";
       ctx.font = "bold 10px 'Trebuchet MS', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(`${this.romanLabels[r]} (${this.labels[r]})`, rx, layout.frameBottom + 13);
+      ctx.fillText(
+        `${this.romanLabels[r]} (${this.labels[r]})`,
+        rx,
+        layout.frameBottom + 13
+      );
 
-      ctx.fillStyle = isMatched ? "#8effd4" : "#fff2cf";
+      ctx.fillStyle = colBalanced ? "#79ffc9" : "#fff2cf";
       ctx.font = "bold 19px Georgia, serif";
-      ctx.fillText(String(this.getRodDigit(r)), rx, layout.frameBottom + 31);
+      ctx.fillText(String(this.getRodDigit(r)), rx, layout.frameBottom + 30);
 
       const steppers = this._getStepperRects(r, layout);
       this._drawStepper(
@@ -656,7 +974,6 @@ export class Abacus {
     ctx.fill();
     ctx.stroke();
 
-    // Visible selection reticle brackets around keyboard/mouse-selected bead
     if (isSelected) {
       const pulse = 0.65 + Math.sin(this.selectionPulse) * 0.35;
       ctx.shadowBlur = 0;
@@ -671,7 +988,6 @@ export class Abacus {
       ctx.stroke();
     }
 
-    // Specular ridge
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     ctx.beginPath();
