@@ -160,6 +160,7 @@ export class Game {
     this.settings = this._loadSettings();
     this.bestScores = this._loadBestScores();
     this.bestStars = this._loadBestStars();
+    this.completedLevels = this._loadCompletedLevels();
     this.unlockedLevel = this._loadUnlockedLevel();
     this.audio.setMuted(this.settings.muted);
     this.audio.setVolume(this.settings.volume);
@@ -260,6 +261,30 @@ export class Game {
       // Ignore storage errors.
     }
     return {};
+  }
+
+  _loadCompletedLevels() {
+    try {
+      const raw = globalThis.localStorage?.getItem("orrery_abacus_completed_levels");
+      if (raw) return JSON.parse(raw) || {};
+    } catch {
+      // Ignore storage errors.
+    }
+    return {};
+  }
+
+  _markLevelCompleted(levelId) {
+    if (!this.completedLevels[levelId]) {
+      this.completedLevels[levelId] = true;
+      try {
+        globalThis.localStorage?.setItem(
+          "orrery_abacus_completed_levels",
+          JSON.stringify(this.completedLevels)
+        );
+      } catch {
+        // Ignore storage errors.
+      }
+    }
   }
 
   _recordBestScore(levelId, score, stars = 0) {
@@ -1267,6 +1292,7 @@ export class Game {
       this.lastLevelBonus = levelBonus;
       this.score += levelBonus;
       this._recordBestScore(level.id, this.score, this.earnedStars);
+      this._markLevelCompleted(level.id);
       this._saveUnlockedLevel(Math.min(this.levelManager.getCount(), level.id + 1));
 
       if (!this.levelManager.hasNext(this.levelIndex)) {
@@ -1431,6 +1457,7 @@ export class Game {
       settings: this.settings,
       bestScores: this.bestScores,
       bestStars: this.bestStars,
+      completedLevels: this.completedLevels,
       grandPhase: this.grandPhase,
       victorySequenceActive: this.victorySequenceActive,
       scoresClearedToast: this.scoresClearedToast > 0,

@@ -792,6 +792,7 @@ export class UIManager {
     const levels = snapshot.levels || [];
     const bestScores = snapshot.bestScores || {};
     const bestStars = snapshot.bestStars || {};
+    const completedLevels = snapshot.completedLevels || {};
     const unlockedLevel = snapshot.unlockedLevel ?? 1;
     const cardW = 274;
     const cardH = 152;
@@ -817,6 +818,7 @@ export class UIManager {
         level: lvl,
         bestScore: bestScores[lvl.id] || 0,
         bestStarCount: bestStars[lvl.id] || 0,
+        completed: Boolean(completedLevels[lvl.id] || bestStars[lvl.id] > 0 || bestScores[lvl.id] > 0),
         locked: lvl.id > unlockedLevel,
       });
     });
@@ -885,35 +887,47 @@ export class UIManager {
     // Level name & difficulty
     ctx.textAlign = "left";
     ctx.fillStyle = "#fff3cf";
-    ctx.font = "bold 17px Georgia, serif";
-    ctx.fillText(level.name, x + 62, y + 29);
+    ctx.font = "bold 15.5px Georgia, serif";
+    ctx.fillText(level.name, x + 62, y + 36);
 
     ctx.fillStyle = "#7bf5eb";
-    ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
+    ctx.font = "bold 10.5px 'Trebuchet MS', sans-serif";
     ctx.fillText(
       `${level.difficulty.toUpperCase()}  ·  ${level.columnCount} COLS  ·  ${this._formatTime(level.timeLimit)}`,
       x + 62,
-      y + 49
+      y + 54
     );
 
-    // Subtitle wrapped cleanly
-    ctx.fillStyle = "rgba(238, 228, 204, 0.8)";
-    ctx.font = "12.5px 'Trebuchet MS', sans-serif";
-    this._drawWrappedText(ctx, level.subtitle, x + 18, y + 82, cw - 36, 17);
+    // Top-right completion / lock status pill
+    ctx.textAlign = "right";
+    ctx.font = "bold 9px 'Trebuchet MS', sans-serif";
+    const statusLabel = locked ? "LOCKED" : card.completed ? "COMPLETED ✓" : "UNLOCKED";
+    ctx.fillStyle = locked ? "#ff8a98" : card.completed ? "#6effc8" : "#f2d699";
+    ctx.fillText(statusLabel, x + cw - 16, y + 17);
 
-    // Footer best score & stars & launch cue
-    const starText = card.bestStarCount > 0 ? ` · ${"★".repeat(card.bestStarCount)}` : "";
+    // Subtitle wrapped cleanly
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(238, 228, 204, 0.8)";
+    ctx.font = "12px 'Trebuchet MS', sans-serif";
+    this._drawWrappedText(ctx, level.subtitle, x + 18, y + 76, cw - 36, 16);
+
+    // Visual earned stars (3 star icons)
+    for (let s = 0; s < 3; s++) {
+      this._drawStarIcon(ctx, x + cw - 52 + s * 16, y + ch - 42, 6.5, s < (card.bestStarCount || 0));
+    }
+
+    // Footer best score & launch/replay cue
     ctx.fillStyle = bestScore > 0 ? "#8effd4" : "rgba(212, 175, 106, 0.65)";
     ctx.font = "bold 11.5px 'Trebuchet MS', sans-serif";
     ctx.fillText(
-      bestScore > 0 ? `BEST: ${bestScore}${starText}` : "UNRECORDED",
+      bestScore > 0 ? `BEST: ${bestScore}` : "BEST: —",
       x + 18,
       y + ch - 18
     );
 
     ctx.textAlign = "right";
     ctx.fillStyle = locked ? "#ff8a98" : w > 0.2 ? "#fff5d6" : "#d4af6a";
-    ctx.fillText(locked ? "LOCKED" : "LAUNCH →", x + cw - 18, y + ch - 18);
+    ctx.fillText(locked ? "SEALED" : card.completed ? "REPLAY →" : "LAUNCH →", x + cw - 18, y + ch - 18);
     ctx.restore();
   }
 
