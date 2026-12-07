@@ -129,6 +129,10 @@ export class Game {
     this.grandPhase = 1;
     this.victorySequenceActive = false;
     this.victorySequenceTimer = 0;
+    this.prevRetroMask = "";
+    this.prevTideState = null;
+    this.prevTimerSec = 999;
+    this.armTickTimer = 0;
     this.wasMatched = false;
     this.levelCompleted = false;
     this.completionTime = 0;
@@ -399,6 +403,10 @@ export class Game {
     this.grandPhase = 1;
     this.victorySequenceActive = false;
     this.victorySequenceTimer = 0;
+    this.armTickTimer = 0;
+    this.prevRetroMask = "";
+    this.prevTideState = null;
+    this.prevTimerSec = Math.ceil(level.timeLimit ?? 120);
     this.alignmentsDone = 0;
     this.wasMatched = false;
     this.levelCompleted = false;
@@ -427,6 +435,11 @@ export class Game {
     this.abacus.reset();
     this.abacus.syncTargets(challenge.columnTargets ?? challenge.targetValue);
     this.abacus.setRestrictions({ restricted: [], warned: [], resistance: null });
+    this.prevRetroMask = this.orrery
+      .getRetrogradeStatus()
+      .arms.map((a) => (a.isRetrograde ? "1" : "0"))
+      .join("");
+    this.prevTideState = this.tide.tideState;
     this.player.reset(level.spawn.x, level.spawn.y);
 
     this.motes = [];
@@ -731,7 +744,7 @@ export class Game {
     this.mistakes += 1;
     this.adjustmentStreak = 0;
     this.score = Math.max(this.levelBaseScore, this.score - 50);
-    this.audio.playDamage();
+    this.audio.playIncorrectAdjustment();
     this._addPopup(
       this.abacus.bounds.x + this.abacus.bounds.w / 2,
       this.abacus.bounds.y + 18,
@@ -747,11 +760,13 @@ export class Game {
 
     if (state === GameState.PLAYING && this.abacus.isDragging()) {
       const dragRes = this.abacus.handlePointerMove(x, y);
+      const pitch = dragRes.rodIndex !== null ? 1 + (2 - dragRes.rodIndex) * 0.12 : 1;
       if (dragRes.changed) {
         this.tutorialProgress.slid = true;
-        const pitch = dragRes.rodIndex !== null ? 1 + (2 - dragRes.rodIndex) * 0.12 : 1;
-        this.audio.playBeadClack(pitch);
+        this.audio.playBeadSnap(pitch);
         this.player.triggerStaffBeam(x, y);
+      } else if (dragRes.dragging) {
+        this.audio.playBeadSlide(pitch);
       }
       this.canvas.style.cursor = "grabbing";
       return;
@@ -955,6 +970,18 @@ export class Game {
     }
 
     const state = this.stateManager.getState();
+    const musicMode =
+      state === GameState.MENU
+        ? "MENU"
+        : state === GameState.VICTORY || this.victorySequenceActive
+          ? "VICTORY"
+          : state === GameState.PLAYING && !this.levelCompleted
+            ? this.getCurrentLevel().id === 5
+              ? "LEVEL5"
+              : "GAMEPLAY"
+            : "SILENT";
+    this.audio.updateMusic(dt, musicMode);
+
     if (state === GameState.MENU) {
       // Showcase all three planetary rings slowly rotating on the opening screen
       this.orrery.bodies[2].active = true;
@@ -1005,6 +1032,7 @@ export class Game {
     balanceSummary.columns.forEach((col, idx) => {
       const wasBal = Boolean(this.prevBalancedFlags[idx]);
       if (col.balanced && !wasBal) {
+        this.audio.playColumnAligned(this.adjustmentStreak + 1);
         if (!this.rewardedColumns[idx]) {
           this.rewardedColumns[idx] = true;
           this.adjustmentStreak += 1;
@@ -1020,6 +1048,13 @@ export class Game {
       }
       this.prevBalancedFlags[idx] = col.balanced;
     });
+
+    // Timer warning ticks under 15 seconds
+    const curTimerSec = Math.ceil(this.timeRemaining);
+    if (curTimerSec > 0 && curTimerSec <= 15 && curTimerSec < this.prevTimerSec) {
+      this.audio.playTimerWarning();
+    }
+    this.prevTimerSec = curTimerSec;
 
     // Update tutorial milestones
     if (this.tutorialProgress.slid && this.abacus.getValue() > 0) {
@@ -1055,6 +1090,30 @@ export class Game {
 
     this.orrery.update(dt);
     this.tide.update(dt, this.orrery.syzygy);
+
+    // Subtle planetary arm tick & retrograde / tide reversal SFX cues
+    if (!level.stationaryOrrery) {
+      this.armTickTimer += dt;
+      if (this.armTickTimer >= 1.1) {
+        this.armTickTimer = 0;
+        this.audio.playArmTick(level.orrerySpeed ?? 1);
+      }
+      const retroMask = this.orrery
+        .getRetrogradeStatus()
+        .arms.map((a) => (a.isRetrograde ? "1" : "0"))
+        .join("");
+      if (this.prevRetroMask && retroMask !== this.prevRetroMask) {
+        this.audio.playRetrogradeReversal();
+      }
+      this.prevRetroMask = retroMask;
+    }
+
+    if (!level.disableTide && this.tide.tideState && this.tide.tideState !== this.prevTideState) {
+      if (this.prevTideState) {
+        this.audio.playTideReversal(this.tide.tideState);
+      }
+      this.prevTideState = this.tide.tideState;
+    }
     const restriction = this.orrery.getRestrictionStatus();
     this.abacus.setRestrictions({
       restricted: restriction.restrictedColumns,

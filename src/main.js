@@ -160,6 +160,18 @@ function bootstrap() {
       { signal }
     );
 
+    const muteBtn = document.getElementById("hud-btn-mute");
+    if (muteBtn) {
+      muteBtn.addEventListener(
+        "click",
+        () => {
+          game.handleInput({ type: "ui_action", actionId: "hud_mute" });
+          canvas.focus();
+        },
+        { signal }
+      );
+    }
+
     const pauseBtn = document.getElementById("hud-btn-pause");
     if (pauseBtn) {
       pauseBtn.addEventListener(

@@ -43,6 +43,7 @@ export class UIManager {
       progressText: document.getElementById("hud-progress-text"),
       progressFill: document.getElementById("hud-progress-fill"),
       progressTrack: document.querySelector(".hud-progress-track"),
+      muteBtn: document.getElementById("hud-btn-mute"),
       pauseBtn: document.getElementById("hud-btn-pause"),
     };
     return this._dom;
@@ -226,6 +227,9 @@ export class UIManager {
     if (dom.progressFill) dom.progressFill.style.width = `${pct}%`;
     if (dom.progressTrack) dom.progressTrack.setAttribute("aria-valuenow", String(pct));
 
+    if (dom.muteBtn) {
+      dom.muteBtn.textContent = snapshot.muted ? "MUTED [M]" : "SFX: ON [M]";
+    }
     if (dom.pauseBtn) {
       dom.pauseBtn.textContent = state === "PAUSED" ? "RESUME [P]" : "PAUSE [P]";
     }
