@@ -119,7 +119,13 @@ export class Game {
     this.levelIndex = 0;
     this.alignmentsDone = 0;
     this.score = 0;
+    this.displayScore = 0;
+    this.levelBaseScore = 0;
+    this.adjustmentStreak = 0;
+    this.rewardedColumns = [];
+    this.prevBalancedFlags = [];
     this.lastLevelBonus = 0;
+    this.lastZeroMistakeBonus = 0;
     this.wasMatched = false;
     this.levelCompleted = false;
     this.completionTime = 0;
@@ -135,6 +141,7 @@ export class Game {
     this.scoresClearedToast = 0;
     this.settings = this._loadSettings();
     this.bestScores = this._loadBestScores();
+    this.bestStars = this._loadBestStars();
     this.unlockedLevel = this._loadUnlockedLevel();
     this.audio.setMuted(this.settings.muted);
     this.audio.setVolume(this.settings.volume);
@@ -227,7 +234,17 @@ export class Game {
     return {};
   }
 
-  _recordBestScore(levelId, score) {
+  _loadBestStars() {
+    try {
+      const raw = globalThis.localStorage?.getItem("orrery_abacus_best_stars");
+      if (raw) return JSON.parse(raw) || {};
+    } catch {
+      // Ignore storage errors.
+    }
+    return {};
+  }
+
+  _recordBestScore(levelId, score, stars = 0) {
     const prev = this.bestScores[levelId] || 0;
     if (score > prev) {
       this.bestScores[levelId] = score;
@@ -235,6 +252,18 @@ export class Game {
         globalThis.localStorage?.setItem(
           "orrery_abacus_best_scores",
           JSON.stringify(this.bestScores)
+        );
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+    const prevStars = this.bestStars[levelId] || 0;
+    if (stars > prevStars) {
+      this.bestStars[levelId] = stars;
+      try {
+        globalThis.localStorage?.setItem(
+          "orrery_abacus_best_stars",
+          JSON.stringify(this.bestStars)
         );
       } catch {
         // Ignore storage errors.
@@ -340,7 +369,9 @@ export class Game {
   }
 
   startLevel(index) {
+    this.levelBaseScore = 0;
     this.score = 0;
+    this.displayScore = 0;
     this._loadLevel(index, true);
     this.ui.triggerTransition();
     this.stateManager.setState(GameState.PLAYING);
@@ -355,6 +386,13 @@ export class Game {
   _loadLevel(index, spawnMotes = true) {
     this.levelIndex = index;
     const level = this.getCurrentLevel();
+    this.score = this.levelBaseScore;
+    this.displayScore = this.score;
+    this.adjustmentStreak = 0;
+    this.rewardedColumns = new Array(level.columnCount).fill(false);
+    this.prevBalancedFlags = new Array(level.columnCount).fill(false);
+    this.lastLevelBonus = 0;
+    this.lastZeroMistakeBonus = 0;
     this.alignmentsDone = 0;
     this.wasMatched = false;
     this.levelCompleted = false;
@@ -649,7 +687,8 @@ export class Game {
 
   _registerMistake(label = "MISTAKE!") {
     this.mistakes += 1;
-    this.score = Math.max(0, this.score - 50);
+    this.adjustmentStreak = 0;
+    this.score = Math.max(this.levelBaseScore, this.score - 50);
     this.audio.playDamage();
     this._addPopup(
       this.abacus.bounds.x + this.abacus.bounds.w / 2,
@@ -768,9 +807,11 @@ export class Game {
         break;
       case "set_reset_scores":
         this.bestScores = {};
+        this.bestStars = {};
         this.scoresClearedToast = 2.0;
         try {
           globalThis.localStorage?.removeItem("orrery_abacus_best_scores");
+          globalThis.localStorage?.removeItem("orrery_abacus_best_stars");
         } catch {
           // Ignore storage errors.
         }
@@ -840,6 +881,7 @@ export class Game {
 
   _advanceToNextLevel() {
     if (this.levelManager.hasNext(this.levelIndex)) {
+      this.levelBaseScore = this.score;
       this._loadLevel(this.levelIndex + 1, true);
       this.stateManager.setState(GameState.PLAYING);
     } else {
@@ -850,6 +892,10 @@ export class Game {
   update(dt) {
     this.clockTime += dt;
     this.ui.update(dt);
+    if (this.displayScore !== this.score) {
+      const diff = this.score - this.displayScore;
+      this.displayScore = Math.abs(diff) < 1 ? this.score : this.displayScore + diff * Math.min(1, dt * 12);
+    }
     if (this.scoresClearedToast > 0) {
       this.scoresClearedToast = Math.max(0, this.scoresClearedToast - dt);
     }
@@ -883,6 +929,26 @@ export class Game {
     this.timeRemaining = Math.max(0, this.timeRemaining - dt);
     const balanceSummary = this.abacus.getBalanceSummary();
     const isMatched = balanceSummary.allBalanced;
+
+    // Incremental arcade column-balance rewards & accuracy streaks
+    balanceSummary.columns.forEach((col, idx) => {
+      const wasBal = Boolean(this.prevBalancedFlags[idx]);
+      if (col.balanced && !wasBal) {
+        if (!this.rewardedColumns[idx]) {
+          this.rewardedColumns[idx] = true;
+          this.adjustmentStreak += 1;
+          const streakBonus = Math.min(4, Math.max(0, this.adjustmentStreak - 1)) * 35;
+          const pts = 150 + streakBonus;
+          this.score += pts;
+          const colX = this.abacus.bounds.x + 48 + idx * 42;
+          const label = this.adjustmentStreak > 1 ? `+${pts} STREAK ×${this.adjustmentStreak}` : `+${pts} BALANCED`;
+          this._addPopup(colX, this.abacus.bounds.y + 44, label, "#8effd4");
+        }
+      } else if (!col.balanced && wasBal) {
+        this.adjustmentStreak = 0;
+      }
+      this.prevBalancedFlags[idx] = col.balanced;
+    });
 
     // Update tutorial milestones
     if (this.tutorialProgress.slid && this.abacus.getValue() > 0) {
@@ -1001,14 +1067,23 @@ export class Game {
       this.levelCompleted = true;
       const totalLimit = level.timeLimit ?? 120;
       this.completionTime = Math.max(0, totalLimit - this.timeRemaining);
-      const timeRatio = this.timeRemaining / Math.max(1, totalLimit);
-      this.earnedStars = timeRatio >= 0.55 ? 3 : timeRatio >= 0.25 ? 2 : 1;
+      const threeThreshold = level.threeStarTime ?? totalLimit * 0.45;
+      const twoThreshold = level.twoStarTime ?? totalLimit * 0.72;
+      if (this.completionTime <= threeThreshold && this.mistakes <= 1) {
+        this.earnedStars = 3;
+      } else if (this.completionTime <= twoThreshold) {
+        this.earnedStars = 2;
+      } else {
+        this.earnedStars = 1;
+      }
 
-      const timeBonus = Math.round(this.timeRemaining * 3);
-      const levelBonus = 500 + Math.round(this.player.integrity * 3) + timeBonus;
+      const timeBonus = Math.round(this.timeRemaining * 8);
+      const noMistakeBonus = this.mistakes === 0 ? 500 : 0;
+      const levelBonus = 400 + Math.round(this.player.integrity * 2) + timeBonus + noMistakeBonus;
+      this.lastZeroMistakeBonus = noMistakeBonus;
       this.lastLevelBonus = levelBonus;
       this.score += levelBonus;
-      this._recordBestScore(level.id, this.score);
+      this._recordBestScore(level.id, this.score, this.earnedStars);
       this._saveUnlockedLevel(Math.min(this.levelManager.getCount(), level.id + 1));
       this.ui.triggerTransition();
 
@@ -1135,7 +1210,10 @@ export class Game {
       tideStatus: this.tide.getTideStatus(),
       syzygy: this.orrery.syzygy,
       score: this.score,
+      displayScore: Math.round(this.displayScore),
+      adjustmentStreak: this.adjustmentStreak,
       lastLevelBonus: this.lastLevelBonus,
+      lastZeroMistakeBonus: this.lastZeroMistakeBonus,
       completionTime: this.completionTime,
       earnedStars: this.earnedStars,
       mistakes: this.mistakes,
@@ -1150,6 +1228,7 @@ export class Game {
       menuScreen: this.menuScreen,
       settings: this.settings,
       bestScores: this.bestScores,
+      bestStars: this.bestStars,
       scoresClearedToast: this.scoresClearedToast > 0,
       gameOverReason: this.gameOverReason,
       gameOverTitle: this.gameOverTitle,

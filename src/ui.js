@@ -72,12 +72,12 @@ export class UIManager {
     } = snapshot;
 
     const isMatched = abacusValue === challenge.targetValue;
-    const lowTime = timeRemaining <= 25;
+    const lowTime = timeRemaining <= 20;
 
     if (dom.level) dom.level.textContent = `LEVEL ${level.roman} · ${level.name.toUpperCase()}`;
     if (dom.timer) dom.timer.textContent = this._formatTime(timeRemaining);
     if (dom.timerPill) dom.timerPill.classList.toggle("is-low", lowTime);
-    if (dom.score) dom.score.textContent = String(score).padStart(5, "0");
+    if (dom.score) dom.score.textContent = String(snapshot.displayScore ?? score).padStart(5, "0");
 
     if (balancedColumns) {
       const totalCols = balancedColumns.currentDigits.length;
@@ -787,6 +787,7 @@ export class UIManager {
 
     const levels = snapshot.levels || [];
     const bestScores = snapshot.bestScores || {};
+    const bestStars = snapshot.bestStars || {};
     const unlockedLevel = snapshot.unlockedLevel ?? 1;
     const cardW = 274;
     const cardH = 152;
@@ -811,6 +812,7 @@ export class UIManager {
         h: cardH,
         level: lvl,
         bestScore: bestScores[lvl.id] || 0,
+        bestStarCount: bestStars[lvl.id] || 0,
         locked: lvl.id > unlockedLevel,
       });
     });
@@ -895,10 +897,15 @@ export class UIManager {
     ctx.font = "12.5px 'Trebuchet MS', sans-serif";
     this._drawWrappedText(ctx, level.subtitle, x + 18, y + 82, cw - 36, 17);
 
-    // Footer best score & launch cue
+    // Footer best score & stars & launch cue
+    const starText = card.bestStarCount > 0 ? ` · ${"★".repeat(card.bestStarCount)}` : "";
     ctx.fillStyle = bestScore > 0 ? "#8effd4" : "rgba(212, 175, 106, 0.65)";
     ctx.font = "bold 11.5px 'Trebuchet MS', sans-serif";
-    ctx.fillText(bestScore > 0 ? `BEST: ${bestScore}` : "UNRECORDED", x + 18, y + ch - 18);
+    ctx.fillText(
+      bestScore > 0 ? `BEST: ${bestScore}${starText}` : "UNRECORDED",
+      x + 18,
+      y + ch - 18
+    );
 
     ctx.textAlign = "right";
     ctx.fillStyle = locked ? "#ff8a98" : w > 0.2 ? "#fff5d6" : "#d4af6a";
@@ -1200,8 +1207,13 @@ export class UIManager {
 
     ctx.fillStyle = "rgba(244, 236, 216, 0.9)";
     ctx.font = "17px 'Trebuchet MS', sans-serif";
-    ctx.fillText(`Final Score: ${snapshot.score}  (+${snapshot.lastLevelBonus} bonus)`, 640, py + 222);
-    ctx.fillText(`Completion Time: ${this._formatTime(snapshot.completionTime ?? 0)}`, 640, py + 256);
+    ctx.fillText(`Final Score: ${snapshot.score}  (+${snapshot.lastLevelBonus} bonus)`, 640, py + 220);
+    ctx.fillText(`Completion Time: ${this._formatTime(snapshot.completionTime ?? 0)}`, 640, py + 252);
+    if ((snapshot.lastZeroMistakeBonus ?? 0) > 0) {
+      ctx.fillStyle = "#8effd4";
+      ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
+      ctx.fillText("ZERO MISTAKES BONUS: +500", 640, py + 282);
+    }
 
     const buttons = [
       { id: "next_level", x: px + 44, y: py + 318, w: 226, h: 52, label: "NEXT LEVEL  [ENTER]", primary: true },

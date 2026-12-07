@@ -192,7 +192,19 @@ body.hud-active #canvas-frame {
 
 .hud-pill-timer.is-low {
   border-color: var(--coral);
-  box-shadow: 0 0 12px rgba(255, 107, 125, 0.3);
+  box-shadow: 0 0 12px rgba(255, 107, 125, 0.45);
+  animation: timerLowPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes timerLowPulse {
+  from {
+    background: rgba(6, 9, 24, 0.72);
+    box-shadow: 0 0 8px rgba(255, 107, 125, 0.25);
+  }
+  to {
+    background: rgba(112, 20, 42, 0.55);
+    box-shadow: 0 0 16px rgba(255, 107, 125, 0.65);
+  }
 }
 
 .hud-pill-timer.is-low .hud-value {
