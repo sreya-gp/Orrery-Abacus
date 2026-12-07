@@ -124,15 +124,18 @@ export class Game {
     this.levelCompleted = false;
     this.completionTime = 0;
     this.earnedStars = 0;
+    this.mistakes = 0;
+    this.maxMistakes = null;
     this.clockTime = 0;
     this.timeRemaining = this.levelManager.getLevel(0).timeLimit;
-    this.gameOverReason = "BRASS INTEGRITY DEPLETED";
-    this.gameOverTitle = "SUBMERGED IN TIDE";
+    this.gameOverReason = "ASTRAL CLOCK EXPIRED";
+    this.gameOverTitle = "LEDGER INCOMPLETE";
 
     this.menuScreen = "HOME";
     this.scoresClearedToast = 0;
     this.settings = this._loadSettings();
     this.bestScores = this._loadBestScores();
+    this.unlockedLevel = this._loadUnlockedLevel();
     this.audio.setMuted(this.settings.muted);
     this.audio.setVolume(this.settings.volume);
 
@@ -186,6 +189,28 @@ export class Game {
       globalThis.localStorage?.setItem(
         "orrery_abacus_settings",
         JSON.stringify(this.settings)
+      );
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  _loadUnlockedLevel() {
+    try {
+      const raw = globalThis.localStorage?.getItem("orrery_abacus_unlocked_level");
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  _saveUnlockedLevel(levelNum) {
+    this.unlockedLevel = Math.max(this.unlockedLevel, levelNum);
+    try {
+      globalThis.localStorage?.setItem(
+        "orrery_abacus_unlocked_level",
+        String(this.unlockedLevel)
       );
     } catch {
       // Ignore storage errors.
@@ -335,9 +360,11 @@ export class Game {
     this.levelCompleted = false;
     this.completionTime = 0;
     this.earnedStars = 0;
-    this.timeRemaining = level.timeLimit ?? 160;
-    this.gameOverReason = "BRASS INTEGRITY DEPLETED";
-    this.gameOverTitle = "SUBMERGED IN TIDE";
+    this.mistakes = 0;
+    this.maxMistakes = level.maxMistakes ?? null;
+    this.timeRemaining = level.timeLimit ?? 120;
+    this.gameOverReason = "ASTRAL CLOCK EXPIRED";
+    this.gameOverTitle = "LEDGER INCOMPLETE";
     this.sparkTimer = 2.0;
     this.moteTimer = 1.5;
     this.sparks = [];
@@ -348,6 +375,11 @@ export class Game {
     this.orrery.configure(level);
     this.orrery.setChallenge(challenge);
     this.tide.reset(level);
+    this.abacus.configure({
+      columnCount: level.columnCount,
+      heavenBeadsPerColumn: level.heavenBeadsPerColumn,
+      earthBeadsPerColumn: level.earthBeadsPerColumn,
+    });
     this.abacus.reset();
     this.abacus.syncTargets(challenge.columnTargets ?? challenge.targetValue);
     this.player.reset(level.spawn.x, level.spawn.y);
@@ -542,9 +574,13 @@ export class Game {
     // Space: select/toggle currently highlighted bead
     if (code === "Space") {
       this.tutorialProgress.selected = true;
-      this.tutorialProgress.slid = true;
       const res = this.abacus.toggleSelectedBead();
-      this.audio.playBeadClack(1 + (2 - res.rodIndex) * 0.12);
+      if (res.blocked) {
+        this._registerMistake("RAIL LOCKED!");
+        return;
+      }
+      this.tutorialProgress.slid = true;
+      this.audio.playBeadClack(1 + (this.abacus.columnCount - res.rodIndex) * 0.08);
       this.player.triggerStaffBeam(res.center.x, res.center.y);
       return;
     }
@@ -584,17 +620,45 @@ export class Game {
       return;
     }
 
-    const rodKeyMap = { Digit1: 0, Digit2: 1, Digit3: 2 };
+    const rodKeyMap = {
+      Digit1: 0,
+      Digit2: 1,
+      Digit3: 2,
+      Digit4: 3,
+      Digit5: 4,
+      Digit6: 5,
+      Digit7: 6,
+      Digit8: 7,
+    };
     if (code in rodKeyMap) {
       const rodIndex = rodKeyMap[code];
+      if (rodIndex >= this.abacus.columnCount) return;
+      if (this.abacus.isColumnRestricted(rodIndex)) {
+        this._registerMistake("RAIL LOCKED!");
+        return;
+      }
       const delta = shiftKey ? -1 : 1;
       if (this.abacus.stepRod(rodIndex, delta)) {
         this.tutorialProgress.selected = true;
         this.tutorialProgress.slid = true;
-        this.audio.playBeadClack(1 + (2 - rodIndex) * 0.12);
-        this.player.triggerStaffBeam(955 + rodIndex * 105, 390);
+        this.audio.playBeadClack(1 + (this.abacus.columnCount - rodIndex) * 0.08);
+        this.player.triggerStaffBeam(940 + rodIndex * 38, 390);
       }
     }
+  }
+
+  _registerMistake(label = "MISTAKE!") {
+    this.mistakes += 1;
+    this.score = Math.max(0, this.score - 50);
+    this.audio.playDamage();
+    this._addPopup(
+      this.abacus.bounds.x + this.abacus.bounds.w / 2,
+      this.abacus.bounds.y + 18,
+      this.maxMistakes !== null
+        ? `${label} (${this.mistakes}/${this.maxMistakes})`
+        : label,
+      "#ff7c8b"
+    );
   }
 
   _handlePointerMove(x, y) {
@@ -633,13 +697,17 @@ export class Game {
 
     if (state === GameState.PLAYING) {
       const res = this.abacus.handlePointerDown(x, y);
+      if (res.blocked) {
+        this._registerMistake("RAIL LOCKED!");
+        return;
+      }
       if (res.startedDrag) {
         this.tutorialProgress.selected = true;
         this.canvas.style.cursor = "grabbing";
       }
       if (res.changed) {
         this.tutorialProgress.slid = true;
-        const pitch = res.rodIndex !== null ? 1 + (2 - res.rodIndex) * 0.12 : 1;
+        const pitch = res.rodIndex !== null ? 1 + (this.abacus.columnCount - res.rodIndex) * 0.08 : 1;
         this.audio.playBeadClack(pitch);
         this.player.triggerStaffBeam(x, y);
       }
@@ -669,8 +737,11 @@ export class Game {
   _triggerUIAction(actionId) {
     if (actionId.startsWith("select_level_")) {
       const idx = Number(actionId.replace("select_level_", ""));
-      if (!Number.isNaN(idx) && idx >= 0 && idx < this.levelManager.getCount()) {
+      const targetLvl = this.levelManager.getLevel(idx);
+      if (!Number.isNaN(idx) && targetLvl && targetLvl.id <= this.unlockedLevel) {
         this.startLevel(idx);
+      } else {
+        this.audio.playDamage();
       }
       return;
     }
@@ -830,6 +901,12 @@ export class Game {
     this.wasMatched = isMatched;
 
     this.orrery.update(dt);
+    const restriction = this.orrery.getRestrictionStatus();
+    this.abacus.setRestrictions({
+      restricted: restriction.restrictedColumns,
+      warned: restriction.warnedColumns,
+    });
+
     this.tide.update(dt, this.orrery.syzygy);
     this.abacus.update(dt, isMatched);
 
@@ -875,7 +952,13 @@ export class Game {
 
     this._updateEffects(dt);
 
-    if (this.player.integrity <= 0) {
+    if (this.maxMistakes !== null && this.mistakes > this.maxMistakes) {
+      this.gameOverReason = `TOO MANY MISTAKES (${this.mistakes}/${this.maxMistakes})`;
+      this.gameOverTitle = "LEDGER LOCKED";
+      this.audio.playGameOver();
+      this.ui.triggerTransition();
+      this.stateManager.setState(GameState.GAME_OVER);
+    } else if (this.player.integrity <= 0) {
       this.gameOverReason = "BRASS INTEGRITY DEPLETED";
       this.gameOverTitle = "SUBMERGED IN TIDE";
       this.audio.playGameOver();
@@ -925,6 +1008,7 @@ export class Game {
       this.lastLevelBonus = levelBonus;
       this.score += levelBonus;
       this._recordBestScore(level.id, this.score);
+      this._saveUnlockedLevel(Math.min(this.levelManager.getCount(), level.id + 1));
       this.ui.triggerTransition();
 
       if (!this.levelManager.hasNext(this.levelIndex)) {
@@ -1052,6 +1136,10 @@ export class Game {
       lastLevelBonus: this.lastLevelBonus,
       completionTime: this.completionTime,
       earnedStars: this.earnedStars,
+      mistakes: this.mistakes,
+      maxMistakes: this.maxMistakes,
+      unlockedLevel: this.unlockedLevel,
+      restrictionStatus: this.orrery.getRestrictionStatus(),
       muted: this.audio.isMuted(),
       volume: this.audio.getVolume(),
       clockTime: this.clockTime,
@@ -1540,6 +1628,12 @@ export class Game {
       return;
     }
 
+    if (level.platforms.length === 0) {
+      this._drawLevelBriefing(ctx, level);
+      ctx.restore();
+      return;
+    }
+
     for (const p of level.platforms) {
       ctx.save();
       ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
@@ -1588,6 +1682,76 @@ export class Game {
     ctx.fillStyle = isMatched ? "#98ffda" : "rgba(240, 211, 148, 0.78)";
     ctx.font = "bold 11px Georgia, serif";
     ctx.fillText(isMatched ? "TOUCH TO LOCK!" : "LOCK PAD", pad.x + pad.w / 2, pad.y - 10);
+    ctx.restore();
+  }
+
+  _drawLevelBriefing(ctx, level) {
+    const x = 68;
+    const y = 516;
+    const w = 728;
+    const h = 142;
+    const restrict = this.orrery.getRestrictionStatus();
+
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = 14;
+    const bg = ctx.createLinearGradient(x, y, x, y + h);
+    bg.addColorStop(0, "rgba(18, 19, 50, 0.92)");
+    bg.addColorStop(1, "rgba(9, 12, 32, 0.95)");
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = restrict.activeLabels.length
+      ? "#ff6b7d"
+      : restrict.warningLabels.length
+        ? "#ffcf5c"
+        : "#cfa252";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#3de0d0";
+    ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
+    ctx.fillText(
+      `LEVEL ${level.roman} · ${level.name.toUpperCase()} (${level.difficulty.toUpperCase()})`,
+      x + 22,
+      y + 22
+    );
+
+    ctx.fillStyle = "#f2d699";
+    ctx.font = "italic 13px Georgia, serif";
+    ctx.fillText(level.story, x + 22, y + 46);
+
+    ctx.fillStyle = "#fff4d2";
+    ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
+    ctx.fillText(`OBJECTIVE: ${level.objective}`, x + 22, y + 72);
+
+    const statusLine =
+      restrict.activeLabels.length > 0
+        ? `RESTRICTION ACTIVE: ${restrict.activeLabels.join(" · ")}`
+        : restrict.warningLabels.length > 0
+          ? `WARNING: ${restrict.warningLabels.join(" · ")}`
+          : "All bead rails clear — watch planetary restriction arcs!";
+
+    ctx.fillStyle =
+      restrict.activeLabels.length > 0
+        ? "#ff8a98"
+        : restrict.warningLabels.length > 0
+          ? "#ffdf78"
+          : "#8effd4";
+    ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
+    ctx.fillText(statusLine, x + 22, y + 106);
+
+    if (this.maxMistakes !== null) {
+      ctx.textAlign = "right";
+      ctx.fillStyle = this.mistakes >= this.maxMistakes ? "#ff7c8b" : "#f0d394";
+      ctx.font = "bold 12px 'Trebuchet MS', sans-serif";
+      ctx.fillText(`MISTAKES: ${this.mistakes} / ${this.maxMistakes}`, x + w - 22, y + 22);
+    }
     ctx.restore();
   }
 

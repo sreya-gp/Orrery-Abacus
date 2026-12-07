@@ -1,11 +1,6 @@
 /**
- * Curated level definitions and celestial challenge generators for Orrery Abacus.
- * Arena space spans x: 24..846, y: 80..678.
+ * Curated 5-level campaign definitions and centralized LevelManager for Orrery Abacus.
  */
-
-function randInt(min, max) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
 
 export const LEVELS = [
   {
@@ -14,6 +9,13 @@ export const LEVELS = [
     name: "The First Alignment",
     difficulty: "Easy",
     timeLimit: 120,
+    twoStarTime: 75,
+    threeStarTime: 45,
+    scoreTarget: 1000,
+    maxMistakes: null,
+    columnCount: 3,
+    heavenBeadsPerColumn: 1,
+    earthBeadsPerColumn: 4,
     story:
       "The player enters an ancient astronomical observatory where the celestial abacus has lost its alignment.",
     objective: "Balance three numerical columns by sliding the correct beads.",
@@ -33,6 +35,42 @@ export const LEVELS = [
     lockPad: { x: 382, y: 392, w: 88, h: 16 },
     buoys: [],
     platforms: [],
+    arms: [
+      {
+        name: "Luna",
+        orbitRadius: 88,
+        radius: 11,
+        angle: 0.55,
+        speed: 0,
+        color: "#7bf5eb",
+        glow: "rgba(61, 224, 208, 0.58)",
+        armStyle: "single",
+        epicycles: [],
+      },
+      {
+        name: "Hermes",
+        orbitRadius: 130,
+        radius: 13,
+        angle: 2.25,
+        speed: 0,
+        color: "#f4c86e",
+        glow: "rgba(244, 200, 110, 0.52)",
+        armStyle: "truss",
+        epicycles: [],
+      },
+      {
+        name: "Kronos",
+        orbitRadius: 174,
+        radius: 14,
+        angle: 4.35,
+        speed: 0,
+        color: "#cfa0ff",
+        glow: "rgba(207, 160, 255, 0.46)",
+        armStyle: "counterweight",
+        hasRing: true,
+        epicycles: [],
+      },
+    ],
     generateChallenge() {
       return {
         promptText: "3  |  7  |  4",
@@ -46,155 +84,171 @@ export const LEVELS = [
   {
     id: 2,
     roman: "II",
-    name: "Twin Moons",
-    difficulty: "Adept",
-    timeLimit: 165,
-    subtitle: "Balance lunar sums and differences before floodtide.",
-    alignmentsRequired: 3,
-    tideRiseSpeed: 5.2,
-    startTideY: 635,
-    minTideY: 235,
-    orrerySpeed: 1.05,
-    useThreeBodies: false,
-    sparkInterval: 6.0,
-    spawn: { x: 100, y: 618 },
-    lockPad: { x: 650, y: 318, w: 88, h: 16 },
-    buoys: [
-      { x: 150, w: 88, offset: 0.3 },
-      { x: 430, w: 92, offset: 2.1 },
+    name: "The Brass Equation",
+    difficulty: "Medium",
+    timeLimit: 105,
+    twoStarTime: 70,
+    threeStarTime: 45,
+    scoreTarget: 2200,
+    maxMistakes: 5,
+    columnCount: 5,
+    heavenBeadsPerColumn: 2,
+    earthBeadsPerColumn: 4,
+    story:
+      "The brass gears awaken. One celestial arm sweeps a restriction zone across the abacus rails.",
+    objective: "Balance five numerical columns before the ledger locks.",
+    subtitle: "5 columns · Increased beads · Temporary rail restrictions.",
+    alignmentsRequired: 1,
+    winOnAllColumnsBalanced: true,
+    stationaryOrrery: false,
+    disableTide: true,
+    isTutorialAlignment: false,
+    tideRiseSpeed: 0,
+    startTideY: 735,
+    minTideY: 250,
+    orrerySpeed: 0.72,
+    useThreeBodies: true,
+    sparkInterval: 0,
+    spawn: { x: 88, y: 634 },
+    lockPad: { x: 382, y: 392, w: 88, h: 16 },
+    buoys: [],
+    platforms: [],
+    restrictionZones: [
+      {
+        armIndex: 1,
+        startAngle: 0.2,
+        endAngle: 1.1,
+        warningSpan: 0.55,
+        columns: [2],
+        label: "RAIL III LOCKED",
+      },
     ],
-    platforms: [
-      { x: 54, y: 572, w: 160, h: 16, passThrough: true },
-      { x: 340, y: 552, w: 165, h: 16, passThrough: true },
-      { x: 625, y: 572, w: 165, h: 16, passThrough: true },
-      { x: 175, y: 462, w: 165, h: 16, passThrough: true },
-      { x: 495, y: 454, w: 165, h: 16, passThrough: true },
-      { x: 620, y: 348, w: 150, h: 16, passThrough: true },
-      { x: 74, y: 348, w: 155, h: 16, passThrough: true },
-      { x: 350, y: 274, w: 160, h: 16, passThrough: true },
+    arms: [
+      {
+        name: "Luna",
+        orbitRadius: 86,
+        radius: 11,
+        angle: 1.4,
+        speed: 0.42,
+        color: "#7bf5eb",
+        glow: "rgba(61, 224, 208, 0.58)",
+        armStyle: "single",
+        epicycles: [],
+      },
+      {
+        name: "Hermes",
+        orbitRadius: 136,
+        radius: 13,
+        angle: 3.4,
+        speed: 0.54,
+        color: "#f4c86e",
+        glow: "rgba(244, 200, 110, 0.52)",
+        armStyle: "truss",
+        epicycles: [],
+      },
+      {
+        name: "Kronos",
+        orbitRadius: 180,
+        radius: 14,
+        angle: 5.1,
+        speed: -0.25,
+        color: "#cfa0ff",
+        glow: "rgba(207, 160, 255, 0.46)",
+        armStyle: "counterweight",
+        hasRing: true,
+        epicycles: [],
+      },
     ],
-    generateChallenge(stepIndex) {
-      if (stepIndex % 2 === 0) {
-        const a = randInt(24, 49);
-        const b = randInt(17, 45);
-        return {
-          promptText: `${a} + ${b}`,
-          operands: [a, b],
-          targetValue: a + b,
-          activeIndices: [0, 1],
-        };
-      }
-      const a = randInt(52, 95);
-      const b = randInt(14, 38);
+    generateChallenge() {
       return {
-        promptText: `${a} − ${b}`,
-        operands: [a, b],
-        targetValue: a - b,
-        activeIndices: [0, 1],
+        promptText: "6 | 11 | 8 | 13 | 9",
+        operands: [6, 11, 8],
+        columnTargets: [6, 11, 8, 13, 9],
+        targetValue: 47,
+        activeIndices: [0, 1, 2],
       };
     },
   },
   {
     id: 3,
     roman: "III",
-    name: "Syzygy Surge",
-    difficulty: "Scholar",
-    timeLimit: 180,
-    subtitle: "Planetary harmonics multiply as the buoys pitch.",
-    alignmentsRequired: 4,
-    tideRiseSpeed: 6.1,
-    startTideY: 628,
-    minTideY: 225,
-    orrerySpeed: 1.25,
-    useThreeBodies: false,
-    sparkInterval: 4.5,
-    spawn: { x: 410, y: 618 },
-    lockPad: { x: 102, y: 274, w: 88, h: 16 },
-    buoys: [
-      { x: 110, w: 84, offset: 0 },
-      { x: 380, w: 84, offset: 1.5 },
-      { x: 645, w: 84, offset: 3.1 },
-    ],
-    platforms: [
-      { x: 66, y: 572, w: 150, h: 16, passThrough: true },
-      { x: 635, y: 572, w: 150, h: 16, passThrough: true },
-      { x: 245, y: 478, w: 150, h: 16, passThrough: true },
-      { x: 460, y: 478, w: 150, h: 16, passThrough: true },
-      { x: 350, y: 382, w: 160, h: 16, passThrough: true },
-      { x: 74, y: 290, w: 148, h: 16, passThrough: true },
-      { x: 625, y: 290, w: 155, h: 16, passThrough: true },
-    ],
-    generateChallenge(stepIndex) {
-      if (stepIndex < 2) {
-        const a = randInt(4, 12);
-        const b = randInt(5, 9);
-        return {
-          promptText: `${a} × ${b}`,
-          operands: [a, b],
-          targetValue: a * b,
-          activeIndices: [0, 1],
-        };
-      }
-      const a = randInt(11, 18);
-      const b = randInt(4, 8);
+    name: "Retrograde Pursuit",
+    difficulty: "Medium-Hard",
+    timeLimit: 115,
+    twoStarTime: 78,
+    threeStarTime: 50,
+    scoreTarget: 2800,
+    maxMistakes: 5,
+    columnCount: 5,
+    heavenBeadsPerColumn: 2,
+    earthBeadsPerColumn: 4,
+    story:
+      "Three planetary arms spin in opposing directions and abruptly reverse into retrograde.",
+    objective: "Balance five numerical columns while avoiding moving planetary arms.",
+    subtitle: "5 columns · 3 reversing arms · Retrograde rail locks.",
+    alignmentsRequired: 1,
+    winOnAllColumnsBalanced: true,
+    stationaryOrrery: false,
+    disableTide: true,
+    isTutorialAlignment: false,
+    tideRiseSpeed: 0,
+    startTideY: 735,
+    minTideY: 250,
+    orrerySpeed: 0.9,
+    useThreeBodies: true,
+    sparkInterval: 0,
+    spawn: { x: 88, y: 634 },
+    lockPad: { x: 382, y: 392, w: 88, h: 16 },
+    buoys: [],
+    platforms: [],
+    generateChallenge() {
       return {
-        promptText: `${a} × ${b}`,
-        operands: [a, b],
-        targetValue: a * b,
-        activeIndices: [0, 1],
+        promptText: "12 | 7 | 14 | 9 | 11",
+        operands: [12, 7, 14],
+        columnTargets: [12, 7, 14, 9, 11],
+        targetValue: 53,
+        activeIndices: [0, 1, 2],
       };
     },
   },
   {
     id: 4,
     roman: "IV",
-    name: "Eclipse Calculus",
-    difficulty: "Master",
-    timeLimit: 190,
-    subtitle: "Kronos enters orbit—master the Hundreds rod.",
-    alignmentsRequired: 4,
-    tideRiseSpeed: 6.8,
-    startTideY: 620,
-    minTideY: 215,
-    orrerySpeed: 1.38,
+    name: "The Reversing Tides",
+    difficulty: "Hard",
+    timeLimit: 120,
+    twoStarTime: 84,
+    threeStarTime: 54,
+    scoreTarget: 3400,
+    maxMistakes: 6,
+    columnCount: 6,
+    heavenBeadsPerColumn: 2,
+    earthBeadsPerColumn: 4,
+    story:
+      "Astral waters surge and ebb beneath the dome, adding resistance to the brass bead rails.",
+    objective: "Balance six numerical columns while planetary arms rotate and tides reverse.",
+    subtitle: "6 columns · Ebb & Flood tides · Reversing bead resistance.",
+    alignmentsRequired: 1,
+    winOnAllColumnsBalanced: true,
+    stationaryOrrery: false,
+    disableTide: false,
+    isTutorialAlignment: false,
+    tideRiseSpeed: 2.2,
+    startTideY: 660,
+    minTideY: 560,
+    orrerySpeed: 1.0,
     useThreeBodies: true,
-    sparkInterval: 3.7,
-    spawn: { x: 96, y: 618 },
-    lockPad: { x: 386, y: 230, w: 88, h: 16 },
-    buoys: [
-      { x: 185, w: 82, offset: 0.4 },
-      { x: 565, w: 82, offset: 2.2 },
-    ],
-    platforms: [
-      { x: 56, y: 572, w: 155, h: 16, passThrough: true },
-      { x: 625, y: 572, w: 155, h: 16, passThrough: true },
-      { x: 255, y: 482, w: 135, h: 16, passThrough: true },
-      { x: 465, y: 482, w: 135, h: 16, passThrough: true },
-      { x: 90, y: 392, w: 155, h: 16, passThrough: true },
-      { x: 600, y: 392, w: 155, h: 16, passThrough: true },
-      { x: 235, y: 312, w: 130, h: 16, passThrough: true },
-      { x: 495, y: 312, w: 130, h: 16, passThrough: true },
-      { x: 356, y: 246, w: 150, h: 16, passThrough: true },
-    ],
-    generateChallenge(stepIndex) {
-      if (stepIndex % 2 === 0) {
-        const a = randInt(45, 95);
-        const b = randInt(35, 85);
-        const c = randInt(12, 45);
-        return {
-          promptText: `${a} + ${b} + ${c}`,
-          operands: [a, b, c],
-          targetValue: a + b + c,
-          activeIndices: [0, 1, 2],
-        };
-      }
-      const a = randInt(7, 14);
-      const b = randInt(6, 12);
-      const c = randInt(18, 55);
+    sparkInterval: 0,
+    spawn: { x: 88, y: 634 },
+    lockPad: { x: 382, y: 392, w: 88, h: 16 },
+    buoys: [],
+    platforms: [],
+    generateChallenge() {
       return {
-        promptText: `${a} × ${b} + ${c}`,
-        operands: [a, b, c],
-        targetValue: a * b + c,
+        promptText: "8 | 13 | 5 | 11 | 14 | 7",
+        operands: [8, 13, 5],
+        columnTargets: [8, 13, 5, 11, 14, 7],
+        targetValue: 58,
         activeIndices: [0, 1, 2],
       };
     },
@@ -202,108 +256,42 @@ export const LEVELS = [
   {
     id: 5,
     roman: "V",
-    name: "Harmonic Meridian",
-    difficulty: "Archon",
-    timeLimit: 195,
-    subtitle: "Balance three-body harmonies across the pitching tide.",
-    alignmentsRequired: 4,
-    tideRiseSpeed: 7.2,
-    startTideY: 618,
-    minTideY: 212,
-    orrerySpeed: 1.48,
+    name: "The Grand Orrery",
+    difficulty: "Very Hard",
+    timeLimit: 150,
+    twoStarTime: 105,
+    threeStarTime: 70,
+    scoreTarget: 5000,
+    maxMistakes: 8,
+    columnCount: 8,
+    heavenBeadsPerColumn: 2,
+    earthBeadsPerColumn: 4,
+    story:
+      "The ancient celestial machine is collapsing. Planetary arms have lost synchronization, tides are reversing, and the final astronomical ledger must be balanced before the entire mechanism locks.",
+    objective: "Balance eight numerical columns using every previously introduced mechanic.",
+    subtitle: "8 columns · 3 escalating phases · Retrograde & Tidal Collapse.",
+    alignmentsRequired: 1,
+    winOnAllColumnsBalanced: true,
+    isFinalGrandOrrery: true,
+    stationaryOrrery: false,
+    disableTide: false,
+    isTutorialAlignment: false,
+    tideRiseSpeed: 2.6,
+    startTideY: 658,
+    minTideY: 550,
+    orrerySpeed: 1.1,
     useThreeBodies: true,
-    sparkInterval: 3.3,
-    spawn: { x: 410, y: 618 },
-    lockPad: { x: 652, y: 244, w: 88, h: 16 },
-    buoys: [
-      { x: 118, w: 80, offset: 0 },
-      { x: 382, w: 80, offset: 1.7 },
-      { x: 642, w: 80, offset: 3.4 },
-    ],
-    platforms: [
-      { x: 60, y: 572, w: 145, h: 16, passThrough: true },
-      { x: 640, y: 572, w: 145, h: 16, passThrough: true },
-      { x: 240, y: 478, w: 140, h: 16, passThrough: true },
-      { x: 470, y: 478, w: 140, h: 16, passThrough: true },
-      { x: 92, y: 374, w: 145, h: 16, passThrough: true },
-      { x: 365, y: 364, w: 140, h: 16, passThrough: true },
-      { x: 625, y: 260, w: 148, h: 16, passThrough: true },
-      { x: 225, y: 265, w: 145, h: 16, passThrough: true },
-    ],
-    generateChallenge(stepIndex) {
-      if (stepIndex === 3) {
-        const a = randInt(12, 17);
-        const b = randInt(8, 12);
-        const c = randInt(32, 74);
-        return {
-          promptText: `${a} × ${b} + ${c}`,
-          operands: [a, b, c],
-          targetValue: a * b + c,
-          activeIndices: [0, 1, 2],
-        };
-      }
-      const a = randInt(75, 145);
-      const b = randInt(50, 120);
-      const c = randInt(15, 45);
+    sparkInterval: 0,
+    spawn: { x: 88, y: 634 },
+    lockPad: { x: 382, y: 392, w: 88, h: 16 },
+    buoys: [],
+    platforms: [],
+    generateChallenge() {
       return {
-        promptText: `${a} + ${b} − ${c}`,
-        operands: [a, b, c],
-        targetValue: a + b - c,
-        activeIndices: [0, 1, 2],
-      };
-    },
-  },
-  {
-    id: 6,
-    roman: "VI",
-    name: "Grand Conjunction",
-    difficulty: "Grandmaster",
-    timeLimit: 210,
-    subtitle: "Lock all five celestial chords before the astral clock strikes zero.",
-    alignmentsRequired: 5,
-    tideRiseSpeed: 7.8,
-    startTideY: 610,
-    minTideY: 205,
-    orrerySpeed: 1.62,
-    useThreeBodies: true,
-    sparkInterval: 2.8,
-    spawn: { x: 112, y: 618 },
-    lockPad: { x: 388, y: 214, w: 88, h: 16 },
-    buoys: [
-      { x: 130, w: 78, offset: 0.2 },
-      { x: 390, w: 78, offset: 1.9 },
-      { x: 635, w: 78, offset: 3.6 },
-    ],
-    platforms: [
-      { x: 64, y: 572, w: 140, h: 16, passThrough: true },
-      { x: 635, y: 572, w: 140, h: 16, passThrough: true },
-      { x: 245, y: 482, w: 135, h: 16, passThrough: true },
-      { x: 472, y: 482, w: 135, h: 16, passThrough: true },
-      { x: 88, y: 388, w: 140, h: 16, passThrough: true },
-      { x: 615, y: 388, w: 140, h: 16, passThrough: true },
-      { x: 225, y: 302, w: 135, h: 16, passThrough: true },
-      { x: 500, y: 302, w: 135, h: 16, passThrough: true },
-      { x: 358, y: 230, w: 148, h: 16, passThrough: true },
-    ],
-    generateChallenge(stepIndex) {
-      if (stepIndex >= 3) {
-        const a = randInt(14, 21);
-        const b = randInt(9, 15);
-        const c = randInt(45, 99);
-        return {
-          promptText: `${a} × ${b} + ${c}`,
-          operands: [a, b, c],
-          targetValue: a * b + c,
-          activeIndices: [0, 1, 2],
-        };
-      }
-      const a = randInt(110, 195);
-      const b = randInt(85, 165);
-      const c = randInt(25, 65);
-      return {
-        promptText: `${a} + ${b} − ${c}`,
-        operands: [a, b, c],
-        targetValue: a + b - c,
+        promptText: "7 | 12 | 9 | 14 | 6 | 11 | 8 | 13",
+        operands: [7, 12, 9],
+        columnTargets: [7, 12, 9, 14, 6, 11, 8, 13],
+        targetValue: 80,
         activeIndices: [0, 1, 2],
       };
     },
@@ -323,20 +311,31 @@ export class LevelManager {
     return {
       ...cfg,
       id: cfg.id ?? index + 1,
-      timeLimit: cfg.timeLimit ?? 160,
-      alignmentsRequired: cfg.alignmentsRequired ?? 3,
-      tideRiseSpeed: cfg.tideRiseSpeed ?? 5.0,
-      startTideY: cfg.startTideY ?? 640,
+      timeLimit: cfg.timeLimit ?? 120,
+      twoStarTime: cfg.twoStarTime ?? Math.round((cfg.timeLimit ?? 120) * 0.65),
+      threeStarTime: cfg.threeStarTime ?? Math.round((cfg.timeLimit ?? 120) * 0.42),
+      scoreTarget: cfg.scoreTarget ?? (index + 1) * 1000,
+      maxMistakes: cfg.maxMistakes ?? null,
+      columnCount: cfg.columnCount ?? 3,
+      heavenBeadsPerColumn: cfg.heavenBeadsPerColumn ?? 1,
+      earthBeadsPerColumn: cfg.earthBeadsPerColumn ?? 4,
+      alignmentsRequired: cfg.alignmentsRequired ?? 1,
+      tideRiseSpeed: cfg.tideRiseSpeed ?? 0,
+      startTideY: cfg.startTideY ?? 735,
       minTideY: cfg.minTideY ?? 220,
       orrerySpeed: cfg.orrerySpeed ?? 1.0,
       stationaryOrrery: Boolean(cfg.stationaryOrrery),
       disableTide: Boolean(cfg.disableTide),
-      winOnAllColumnsBalanced: Boolean(cfg.winOnAllColumnsBalanced),
+      winOnAllColumnsBalanced: cfg.winOnAllColumnsBalanced !== false,
       isTutorialAlignment: Boolean(cfg.isTutorialAlignment),
+      isFinalGrandOrrery: Boolean(cfg.isFinalGrandOrrery),
       useThreeBodies: Boolean(cfg.useThreeBodies),
       sparkInterval: cfg.sparkInterval ?? 0,
       platforms: Array.isArray(cfg.platforms) ? cfg.platforms : [],
       buoys: Array.isArray(cfg.buoys) ? cfg.buoys : [],
+      restrictionZones: Array.isArray(cfg.restrictionZones) ? cfg.restrictionZones : [],
+      arms: Array.isArray(cfg.arms) ? cfg.arms : null,
+      tideCycle: cfg.tideCycle ?? null,
     };
   }
 
@@ -366,10 +365,11 @@ export class LevelManager {
     const level = this.getLevel(levelIndex);
     if (!level || typeof level.generateChallenge !== "function") {
       return {
-        promptText: "1 + 1",
-        operands: [1, 1],
-        targetValue: 2,
-        activeIndices: [0, 1],
+        promptText: "1 | 2 | 3",
+        operands: [1, 2, 3],
+        columnTargets: [1, 2, 3],
+        targetValue: 123,
+        activeIndices: [0, 1, 2],
       };
     }
     return level.generateChallenge(stepIndex);

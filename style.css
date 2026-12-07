@@ -313,7 +313,30 @@ body.hud-active #canvas-frame {
 .hud-column-pips {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 5px;
+}
+
+.hud-column-pips.cols-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.hud-column-pips.cols-6 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.hud-column-pips.cols-8 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.hud-col-pip.is-restricted {
+  border-color: var(--coral);
+  background: rgba(112, 24, 44, 0.55);
+  color: #ffc2ca;
+}
+
+.hud-col-pip.is-warned {
+  border-color: #ffcf5c;
+  background: rgba(98, 68, 16, 0.55);
 }
 
 .hud-col-pip {

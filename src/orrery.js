@@ -10,6 +10,8 @@ export class OrrerySystem {
     this.time = 0;
     this.syzygy = 0;
     this.chimeBurst = 0;
+    this.stationary = false;
+    this.restrictionZones = [];
 
     this.decorativeTracks = [50, 214];
     this.glyphs = ["∑", "π", "φ", "Δ", "∞", "θ", "√", "Ω", "∫", "≈", "λ", "ψ"];
@@ -65,6 +67,29 @@ export class OrrerySystem {
 
   configure(levelConfig) {
     this.stationary = Boolean(levelConfig.stationaryOrrery);
+    this.restrictionZones = (levelConfig.restrictionZones || []).map((z) => ({
+      ...z,
+    }));
+
+    if (Array.isArray(levelConfig.arms) && levelConfig.arms.length > 0) {
+      this.bodies = levelConfig.arms.map((armCfg) => ({
+        name: armCfg.name,
+        orbitRadius: armCfg.orbitRadius,
+        radius: armCfg.radius ?? 12,
+        angle: armCfg.angle ?? 0,
+        speed: this.stationary ? 0 : (armCfg.speed ?? 0.4),
+        color: armCfg.color ?? "#f4c86e",
+        glow: armCfg.glow ?? "rgba(244, 200, 110, 0.5)",
+        armStyle: armCfg.armStyle ?? "single",
+        hasRing: Boolean(armCfg.hasRing),
+        epicycles: Array.isArray(armCfg.epicycles) ? armCfg.epicycles : [],
+        value: null,
+        active: true,
+      }));
+      this.syzygy = 0;
+      return;
+    }
+
     const speedScale = this.stationary ? 0 : (levelConfig.orrerySpeed ?? 1);
     this.bodies[0].speed = 0.55 * speedScale;
     this.bodies[1].speed = -0.33 * speedScale;
@@ -72,12 +97,60 @@ export class OrrerySystem {
     this.bodies[2].active = Boolean(levelConfig.useThreeBodies);
 
     if (this.stationary) {
-      // Hold planetary arms stationary in a balanced observatory display pose
       this.bodies[0].angle = 0.55;
       this.bodies[1].angle = 2.25;
       this.bodies[2].angle = 4.35;
       this.syzygy = 0;
     }
+  }
+
+  _normalizeAngle(a) {
+    const twoPi = Math.PI * 2;
+    return ((a % twoPi) + twoPi) % twoPi;
+  }
+
+  _angleInArc(angle, start, end) {
+    const a = this._normalizeAngle(angle);
+    const s = this._normalizeAngle(start);
+    const e = this._normalizeAngle(end);
+    if (s <= e) return a >= s && a <= e;
+    return a >= s || a <= e;
+  }
+
+  /** Evaluate active & warned bead rail restrictions from planetary arm zones. */
+  getRestrictionStatus() {
+    const restricted = new Set();
+    const warned = new Set();
+    const activeLabels = [];
+    const warningLabels = [];
+
+    for (const zone of this.restrictionZones) {
+      const arm = this.bodies[zone.armIndex];
+      if (!arm) continue;
+      const inLock = this._angleInArc(arm.angle, zone.startAngle, zone.endAngle);
+      if (inLock) {
+        for (const c of zone.columns || []) restricted.add(c);
+        if (zone.label) activeLabels.push(zone.label);
+      } else {
+        const warnSpan = zone.warningSpan ?? 0.55;
+        const speed = arm.speed ?? 0;
+        const approaching =
+          speed >= 0
+            ? this._angleInArc(arm.angle, zone.startAngle - warnSpan, zone.startAngle)
+            : this._angleInArc(arm.angle, zone.endAngle, zone.endAngle + warnSpan);
+        if (approaching) {
+          for (const c of zone.columns || []) warned.add(c);
+          if (zone.label) warningLabels.push(`INCOMING: ${zone.label}`);
+        }
+      }
+    }
+
+    return {
+      restrictedColumns: Array.from(restricted),
+      warnedColumns: Array.from(warned),
+      activeLabels,
+      warningLabels,
+    };
   }
 
   setChallenge(challenge) {
@@ -226,6 +299,38 @@ export class OrrerySystem {
       ctx.stroke();
     });
     ctx.setLineDash([]);
+
+    // Draw Restriction & Warning Sector Arcs
+    for (const zone of this.restrictionZones) {
+      const arm = this.bodies[zone.armIndex];
+      if (!arm) continue;
+      const r = arm.orbitRadius;
+      const inLock = this._angleInArc(arm.angle, zone.startAngle, zone.endAngle);
+      const warnSpan = zone.warningSpan ?? 0.55;
+      const speed = arm.speed ?? 0;
+
+      // Warning sector arc ahead of collision zone
+      ctx.save();
+      ctx.beginPath();
+      if (speed >= 0) {
+        ctx.arc(cx, cy, r, zone.startAngle - warnSpan, zone.startAngle);
+      } else {
+        ctx.arc(cx, cy, r, zone.endAngle, zone.endAngle + warnSpan);
+      }
+      ctx.strokeStyle = "rgba(255, 207, 92, 0.42)";
+      ctx.lineWidth = 7;
+      ctx.stroke();
+
+      // Restriction zone arc
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, zone.startAngle, zone.endAngle);
+      ctx.strokeStyle = inLock
+        ? "rgba(255, 92, 114, 0.82)"
+        : "rgba(255, 92, 114, 0.32)";
+      ctx.lineWidth = inLock ? 10 : 7;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Constellation harmonic polygon between active bodies
     const activeCoords = [];

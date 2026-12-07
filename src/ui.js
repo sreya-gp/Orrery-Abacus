@@ -26,7 +26,9 @@ export class UIManager {
       score: document.getElementById("hud-score"),
       balancedCols: document.getElementById("hud-balanced-cols"),
       balancedWrap: document.querySelector(".hud-big-readout"),
-      colPips: Array.from(document.querySelectorAll(".hud-col-pip")),
+      mistakesBadge: document.getElementById("hud-mistakes-badge"),
+      colPipsContainer: document.getElementById("hud-col-pips"),
+      colPips: [],
       targetVal: document.getElementById("hud-target-value"),
       targetExpr: document.getElementById("hud-target-expr"),
       currentVal: document.getElementById("hud-current-value"),
@@ -74,26 +76,64 @@ export class UIManager {
     if (dom.score) dom.score.textContent = String(score).padStart(5, "0");
 
     if (balancedColumns) {
-      if (dom.balancedCols) dom.balancedCols.textContent = `${balancedColumns.count} / 3`;
-      if (dom.balancedWrap) dom.balancedWrap.classList.toggle("is-all-balanced", balancedColumns.count === 3);
+      const totalCols = balancedColumns.currentDigits.length;
+      if (dom.balancedCols) dom.balancedCols.textContent = `${balancedColumns.count} / ${totalCols}`;
+      if (dom.balancedWrap) dom.balancedWrap.classList.toggle("is-all-balanced", balancedColumns.count === totalCols);
+
+      if (dom.mistakesBadge) {
+        dom.mistakesBadge.textContent =
+          snapshot.maxMistakes !== null && snapshot.maxMistakes !== undefined
+            ? `Mistakes: ${snapshot.mistakes ?? 0} / ${snapshot.maxMistakes}`
+            : `Mistakes: ${snapshot.mistakes ?? 0}`;
+      }
+
+      // Rebuild column pips cleanly if column count changed
+      if (dom.colPipsContainer && dom.colPips.length !== totalCols) {
+        dom.colPipsContainer.innerHTML = "";
+        dom.colPipsContainer.className = `hud-column-pips cols-${totalCols}`;
+        const roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+        const labels = totalCols === 3 ? ["C", "X", "I"] : roman.slice(0, totalCols);
+        dom.colPips = labels.map((lbl, idx) => {
+          const el = document.createElement("div");
+          el.className = "hud-col-pip";
+          el.dataset.col = String(idx);
+          el.innerHTML = `<span>${lbl}</span><small>×</small>`;
+          dom.colPipsContainer.appendChild(el);
+          return el;
+        });
+      }
+
+      const restrictedSet = new Set(snapshot.restrictionStatus?.restrictedColumns || []);
+      const warnedSet = new Set(snapshot.restrictionStatus?.warnedColumns || []);
       dom.colPips.forEach((pip, i) => {
         const ok = Boolean(balancedColumns.flags[i]);
-        pip.classList.toggle("is-balanced", ok);
+        const locked = restrictedSet.has(i);
+        const warned = !locked && warnedSet.has(i);
+        pip.classList.toggle("is-balanced", ok && !locked);
+        pip.classList.toggle("is-restricted", locked);
+        pip.classList.toggle("is-warned", warned);
         const mark = pip.querySelector("small");
-        if (mark) mark.textContent = ok ? "✓" : "×";
+        if (mark) mark.textContent = locked ? "L" : warned ? "!" : ok ? "✓" : "×";
       });
+
       if (dom.currentCols) {
         dom.currentCols.textContent = balancedColumns.currentDigits.join(" · ");
       }
     }
 
     if (dom.targetVal) {
-      dom.targetVal.textContent = String(challenge.targetValue).padStart(3, "0");
+      dom.targetVal.textContent =
+        level.columnCount > 3
+          ? `${balancedColumns?.count ?? 0}/${level.columnCount}`
+          : String(challenge.targetValue).padStart(3, "0");
       dom.targetVal.classList.toggle("is-matched", isMatched);
     }
     if (dom.targetExpr) dom.targetExpr.textContent = challenge.promptText;
     if (dom.currentVal) {
-      dom.currentVal.textContent = String(abacusValue).padStart(3, "0");
+      dom.currentVal.textContent =
+        level.columnCount > 3
+          ? balancedColumns?.currentDigits.join("|") || "0"
+          : String(abacusValue).padStart(3, "0");
       dom.currentVal.classList.toggle("is-matched", isMatched);
     }
 
@@ -270,16 +310,17 @@ export class UIManager {
     ctx.stroke();
 
     ctx.textAlign = "center";
-    if (snapshot.level?.isTutorialAlignment) {
+    if (snapshot.level?.winOnAllColumnsBalanced) {
+      const cols = snapshot.level.columnCount || 3;
       ctx.fillStyle = isMatched ? "#98ffda" : "rgba(240, 211, 148, 0.85)";
       ctx.font = "bold 10px 'Trebuchet MS', sans-serif";
       ctx.fillText(
-        isMatched ? "ALL COLUMNS BALANCED!" : "BALANCE ALL 3 COLUMNS",
+        isMatched ? "ALL COLUMNS BALANCED!" : `BALANCE ALL ${cols} COLUMNS`,
         plaqueX + plaqueW / 2,
         plaqueY + 15
       );
       ctx.fillStyle = "#fff4d2";
-      ctx.font = "bold 20px Georgia, serif";
+      ctx.font = cols >= 8 ? "bold 15px Georgia, serif" : "bold 18px Georgia, serif";
       ctx.fillText(challenge.promptText, plaqueX + plaqueW / 2, plaqueY + 37);
     } else if (isMatched) {
       ctx.fillStyle = "#98ffda";
@@ -496,8 +537,8 @@ export class UIManager {
     ctx.fillText("Target:", x + 52, y + 48);
 
     ctx.fillStyle = "#fff5d6";
-    ctx.font = "bold 20px Georgia, serif";
-    if (snapshot.level?.isTutorialAlignment) {
+    ctx.font = snapshot.level?.columnCount >= 6 ? "bold 15px Georgia, serif" : "bold 18px Georgia, serif";
+    if (snapshot.level?.winOnAllColumnsBalanced) {
       ctx.fillText(challenge.promptText, x + 104, y + 48);
     } else {
       ctx.fillText(`${challenge.promptText} = ${isMatched ? challenge.targetValue : "?"}`, x + 104, y + 48);
@@ -512,8 +553,9 @@ export class UIManager {
     ctx.fillText(breakdown, x + 52, y + 74);
 
     const diff = challenge.targetValue - abacusValue;
-    const hint = snapshot.level?.isTutorialAlignment
-      ? `Balanced: ${snapshot.balancedColumns?.count ?? 0} / 3 columns`
+    const totalCols = snapshot.level?.columnCount ?? 3;
+    const hint = snapshot.level?.winOnAllColumnsBalanced
+      ? `Balanced: ${snapshot.balancedColumns?.count ?? 0} / ${totalCols} columns`
       : isMatched
         ? "Matched! Touch Golden Lock Pad."
         : diff > 0
@@ -660,7 +702,7 @@ export class UIManager {
     ctx.fillStyle = "rgba(212, 175, 106, 0.65)";
     ctx.font = "12px 'Trebuchet MS', sans-serif";
     ctx.fillText(
-      `Six Celestial Trials · Audio ${snapshot.muted ? "Muted" : "Active"} [M]`,
+      `Five Celestial Trials · Audio ${snapshot.muted ? "Muted" : "Active"} [M]`,
       panelX + panelW / 2,
       panelY + panelH - 22
     );
@@ -684,19 +726,21 @@ export class UIManager {
 
     const levels = snapshot.levels || [];
     const bestScores = snapshot.bestScores || {};
-    const cols = 3;
+    const unlockedLevel = snapshot.unlockedLevel ?? 1;
     const cardW = 274;
     const cardH = 152;
     const gapX = 24;
     const gapY = 22;
-    const gridX = px + (pw - (cardW * cols + gapX * (cols - 1))) / 2;
     const gridY = py + 118;
 
     const buttons = [];
     levels.forEach((lvl, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      const x = gridX + col * (cardW + gapX);
+      const row = idx < 3 ? 0 : 1;
+      const rowCount = row === 0 ? Math.min(3, levels.length) : Math.max(1, levels.length - 3);
+      const colInRow = row === 0 ? idx : idx - 3;
+      const rowW = cardW * rowCount + gapX * (rowCount - 1);
+      const rowStartX = px + (pw - rowW) / 2;
+      const x = rowStartX + colInRow * (cardW + gapX);
       const y = gridY + row * (cardH + gapY);
       buttons.push({
         id: `select_level_${idx}`,
@@ -706,6 +750,7 @@ export class UIManager {
         h: cardH,
         level: lvl,
         bestScore: bestScores[lvl.id] || 0,
+        locked: lvl.id > unlockedLevel,
       });
     });
 
@@ -730,13 +775,14 @@ export class UIManager {
   }
 
   _drawLevelCard(ctx, card) {
-    const w = this.hoverWeights.get(card.id) ?? 0;
+    const w = card.locked ? 0 : (this.hoverWeights.get(card.id) ?? 0);
     const lift = w * 3;
     const x = card.x;
     const y = card.y - lift;
-    const { w: cw, h: ch, level, bestScore } = card;
+    const { w: cw, h: ch, level, bestScore, locked } = card;
 
     ctx.save();
+    if (locked) ctx.globalAlpha = 0.62;
     ctx.shadowColor = w > 0.05 ? `rgba(243, 200, 100, ${0.38 * w})` : "rgba(0, 0, 0, 0.45)";
     ctx.shadowBlur = 10 + w * 14;
 
@@ -744,7 +790,7 @@ export class UIManager {
     grad.addColorStop(0, w > 0.2 ? "rgba(42, 34, 86, 0.96)" : "rgba(20, 21, 54, 0.94)");
     grad.addColorStop(1, "rgba(9, 13, 34, 0.97)");
     ctx.fillStyle = grad;
-    ctx.strokeStyle = w > 0.35 ? "#fff0be" : "#c79e52";
+    ctx.strokeStyle = locked ? "rgba(160, 130, 80, 0.45)" : w > 0.35 ? "#fff0be" : "#c79e52";
     ctx.lineWidth = 1.8 + w * 1.1;
     ctx.beginPath();
     ctx.roundRect(x, y, cw, ch, 12);
@@ -753,6 +799,7 @@ export class UIManager {
     ctx.restore();
 
     ctx.save();
+    if (locked) ctx.globalAlpha = 0.68;
     // Roman numeral medallion
     ctx.fillStyle = "rgba(212, 175, 106, 0.16)";
     ctx.strokeStyle = "#d4af6a";
@@ -777,7 +824,7 @@ export class UIManager {
     ctx.fillStyle = "#7bf5eb";
     ctx.font = "bold 11px 'Trebuchet MS', sans-serif";
     ctx.fillText(
-      `${level.difficulty.toUpperCase()}  ·  ${level.alignmentsRequired} LOCKS  ·  ${this._formatTime(level.timeLimit)}`,
+      `${level.difficulty.toUpperCase()}  ·  ${level.columnCount} COLS  ·  ${this._formatTime(level.timeLimit)}`,
       x + 62,
       y + 49
     );
@@ -793,8 +840,8 @@ export class UIManager {
     ctx.fillText(bestScore > 0 ? `BEST: ${bestScore}` : "UNRECORDED", x + 18, y + ch - 18);
 
     ctx.textAlign = "right";
-    ctx.fillStyle = w > 0.2 ? "#fff5d6" : "#d4af6a";
-    ctx.fillText("LAUNCH →", x + cw - 18, y + ch - 18);
+    ctx.fillStyle = locked ? "#ff8a98" : w > 0.2 ? "#fff5d6" : "#d4af6a";
+    ctx.fillText(locked ? "LOCKED" : "LAUNCH →", x + cw - 18, y + ch - 18);
     ctx.restore();
   }
 
