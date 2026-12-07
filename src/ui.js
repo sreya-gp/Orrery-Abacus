@@ -34,6 +34,8 @@ export class UIManager {
       currentVal: document.getElementById("hud-current-value"),
       currentCols: document.getElementById("hud-current-cols"),
       tideBadge: document.getElementById("hud-tide-badge"),
+      tideTimeline: document.getElementById("hud-tide-timeline"),
+      tideMarker: document.getElementById("hud-tide-marker"),
       tideFill: document.getElementById("hud-tide-fill"),
       tideNote: document.getElementById("hud-tide-note"),
       retroBadge: document.getElementById("hud-retro-badge"),
@@ -145,12 +147,16 @@ export class UIManager {
       if (level.id === 1) {
         dom.tideBadge.textContent = "RESERVED FOR LATER LEVELS";
         dom.tideBadge.className = "hud-tide-badge is-reserved";
+        if (dom.tideTimeline) dom.tideTimeline.className = "hud-tide-timeline";
+        if (dom.tideMarker) dom.tideMarker.style.left = "0%";
         dom.tideFill.style.width = "12%";
         dom.tideFill.style.background = "";
         dom.tideNote.textContent = "Tidal mechanics activate in advanced levels.";
       } else if (!ts || !ts.enabled) {
         dom.tideBadge.textContent = "OBSERVATORY CALM";
         dom.tideBadge.className = "hud-tide-badge is-active";
+        if (dom.tideTimeline) dom.tideTimeline.className = "hud-tide-timeline";
+        if (dom.tideMarker) dom.tideMarker.style.left = "0%";
         dom.tideFill.style.width = "18%";
         dom.tideFill.style.background = "";
         dom.tideNote.textContent = "Focus on planetary arms and rail timing.";
@@ -158,6 +164,13 @@ export class UIManager {
         const isEbb = ts.state === "EBB";
         const arrow = isEbb ? "→" : "←";
         const pctCycle = Math.round(ts.progress * 100);
+        const timelinePct = Math.round((isEbb ? ts.progress * 50 : 50 + ts.progress * 50));
+        if (dom.tideTimeline) {
+          dom.tideTimeline.className = `hud-tide-timeline ${isEbb ? "is-ebb" : "is-flood"}`;
+        }
+        if (dom.tideMarker) {
+          dom.tideMarker.style.left = `${Math.min(98, timelinePct)}%`;
+        }
         if (ts.warningActive) {
           dom.tideBadge.textContent = `${ts.state} ${arrow} REVERSING (${ts.countdown.toFixed(1)}s)`;
           dom.tideBadge.className = "hud-tide-badge is-tide-warn";

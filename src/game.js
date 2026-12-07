@@ -1753,7 +1753,7 @@ export class Game {
     ctx.font = "bold 13px 'Trebuchet MS', sans-serif";
     ctx.fillText(statusLine, x + 22, y + 100);
 
-    if (retro.arms.length > 0) {
+    if (retro.arms.length > 0 && !this.tide.getTideStatus().enabled) {
       const armSummary = retro.arms
         .map((a) => `${a.name} ${a.direction}${a.isRetrograde ? "(R)" : ""}`)
         .join(" · ");
@@ -1769,6 +1769,45 @@ export class Game {
           : "rgba(216, 200, 168, 0.85)";
       ctx.font = "bold 11.5px 'Trebuchet MS', sans-serif";
       ctx.fillText(retroLine, x + 22, y + 124);
+    } else if (this.tide.getTideStatus().enabled) {
+      const ts = this.tide.getTideStatus();
+      const isEbb = ts.state === "EBB";
+      // Visual Tide Timeline strip inside briefing panel
+      const barX = x + 22;
+      const barY = y + 116;
+      const barW = 240;
+      const barH = 14;
+      ctx.fillStyle = "rgba(8, 12, 32, 0.9)";
+      ctx.strokeStyle = "rgba(207, 162, 82, 0.5)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, barH, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isEbb ? "rgba(59, 130, 246, 0.55)" : "rgba(59, 130, 246, 0.2)";
+      ctx.fillRect(barX + 1, barY + 1, barW / 2 - 1, barH - 2);
+      ctx.fillStyle = !isEbb ? "rgba(45, 212, 191, 0.55)" : "rgba(45, 212, 191, 0.2)";
+      ctx.fillRect(barX + barW / 2, barY + 1, barW / 2 - 1, barH - 2);
+
+      const markerX = barX + (isEbb ? ts.progress * 0.5 : 0.5 + ts.progress * 0.5) * barW;
+      ctx.fillStyle = "#fff3c4";
+      ctx.fillRect(markerX - 1.5, barY - 1, 3, barH + 2);
+
+      ctx.font = "bold 9.5px 'Trebuchet MS', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = isEbb ? "#eff6ff" : "rgba(216, 232, 255, 0.6)";
+      ctx.fillText("EBB →", barX + barW * 0.25, barY + 7);
+      ctx.fillStyle = !isEbb ? "#f0fdfa" : "rgba(204, 251, 241, 0.6)";
+      ctx.fillText("← FLOOD", barX + barW * 0.75, barY + 7);
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = ts.warningActive ? "#fde047" : isEbb ? "#93c5fd" : "#5eead4";
+      ctx.font = "bold 11.5px 'Trebuchet MS', sans-serif";
+      const tideMsg = ts.warningActive
+        ? `REVERSAL TO ${ts.nextState} IN ${ts.countdown.toFixed(1)}s`
+        : `${ts.state} CURRENT · NEXT IN ${ts.countdown.toFixed(1)}s`;
+      ctx.fillText(tideMsg, barX + barW + 14, barY + 7);
     }
 
     if (this.maxMistakes !== null) {
