@@ -1,10 +1,13 @@
-import { Game } from "./game.js";
+import { Game, GameState } from "./game.js";
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
+const FIXED_DT = 1 / 60;
+const MAX_FRAME_DT = 0.1;
 
 /**
- * Bootstrap the HTML5 Canvas, DPI scaling, pointer mapping, and requestAnimationFrame loop.
+ * Bootstrap the HTML5 Canvas, responsive DPI/resize handling,
+ * centralized input listeners, and fixed-timestep requestAnimationFrame loop.
  */
 function bootstrap() {
   const canvas = document.getElementById("game-canvas");
@@ -13,83 +16,116 @@ function bootstrap() {
   }
 
   const ctx = canvas.getContext("2d");
+  const game = new Game(canvas);
 
   function syncCanvasResolution() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = LOGICAL_WIDTH * dpr;
     canvas.height = LOGICAL_HEIGHT * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const rect = canvas.getBoundingClientRect();
+    game.handleResize(rect.width || LOGICAL_WIDTH, rect.height || LOGICAL_HEIGHT, dpr);
+    render();
   }
-
-  syncCanvasResolution();
-  window.addEventListener("resize", syncCanvasResolution);
-
-  const game = new Game(canvas);
 
   function toLogicalCoords(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const scaleX = LOGICAL_WIDTH / rect.width;
-    const scaleY = LOGICAL_HEIGHT / rect.height;
+    const safeW = rect.width || LOGICAL_WIDTH;
+    const safeH = rect.height || LOGICAL_HEIGHT;
     return {
-      x: (clientX - rect.left) * scaleX,
-      y: (clientY - rect.top) * scaleY,
+      x: ((clientX - rect.left) * LOGICAL_WIDTH) / safeW,
+      y: ((clientY - rect.top) * LOGICAL_HEIGHT) / safeH,
     };
   }
 
-  // Keyboard bindings
-  window.addEventListener("keydown", (e) => {
-    const preventKeys = [
+  function bindInputListeners() {
+    const preventKeys = new Set([
       "ArrowUp",
       "ArrowDown",
       "ArrowLeft",
       "ArrowRight",
       "Space",
-    ];
-    if (preventKeys.includes(e.code)) {
-      e.preventDefault();
-    }
-    game.handleInput({
-      type: "keydown",
-      code: e.code,
-      shiftKey: e.shiftKey,
+    ]);
+
+    window.addEventListener("keydown", (e) => {
+      if (preventKeys.has(e.code)) {
+        e.preventDefault();
+      }
+      game.handleInput({
+        type: "keydown",
+        code: e.code,
+        shiftKey: e.shiftKey,
+      });
     });
-  });
 
-  window.addEventListener("keyup", (e) => {
-    game.handleInput({
-      type: "keyup",
-      code: e.code,
-      shiftKey: e.shiftKey,
+    window.addEventListener("keyup", (e) => {
+      game.handleInput({
+        type: "keyup",
+        code: e.code,
+        shiftKey: e.shiftKey,
+      });
     });
-  });
 
-  // Pointer bindings
-  canvas.addEventListener("pointermove", (e) => {
-    const pos = toLogicalCoords(e.clientX, e.clientY);
-    game.handleInput({ type: "pointermove", x: pos.x, y: pos.y });
-  });
+    canvas.addEventListener("pointermove", (e) => {
+      const pos = toLogicalCoords(e.clientX, e.clientY);
+      game.handleInput({ type: "pointermove", x: pos.x, y: pos.y });
+    });
 
-  canvas.addEventListener("pointerdown", (e) => {
-    canvas.focus();
-    const pos = toLogicalCoords(e.clientX, e.clientY);
-    game.handleInput({ type: "pointerdown", x: pos.x, y: pos.y });
-  });
+    canvas.addEventListener("pointerdown", (e) => {
+      canvas.focus();
+      const pos = toLogicalCoords(e.clientX, e.clientY);
+      game.handleInput({ type: "pointerdown", x: pos.x, y: pos.y });
+    });
 
-  // Fixed-capped requestAnimationFrame loop
-  let lastTimestamp = performance.now();
-
-  function frame(now) {
-    const rawDt = (now - lastTimestamp) / 1000;
-    lastTimestamp = now;
-    const dt = Math.min(rawDt, 0.05);
-
-    game.update(dt);
-    game.draw();
-
-    requestAnimationFrame(frame);
+    window.addEventListener("blur", () => {
+      game.handleInput({ type: "blur" });
+    });
   }
 
-  requestAnimationFrame(frame);
+  /** Separate simulation update step. */
+  function update(dt) {
+    game.update(dt);
+  }
+
+  /** Separate full-frame render step. */
+  function render() {
+    game.render();
+  }
+
+  let lastTimestamp = performance.now();
+  let accumulator = 0;
+
+  function gameLoop(now) {
+    const frameDt = Math.min(Math.max(0, (now - lastTimestamp) / 1000), MAX_FRAME_DT);
+    lastTimestamp = now;
+    accumulator += frameDt;
+
+    while (accumulator >= FIXED_DT) {
+      update(FIXED_DT);
+      accumulator -= FIXED_DT;
+    }
+
+    render();
+    requestAnimationFrame(gameLoop);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      game.handleInput({ type: "blur" });
+      if (game.stateManager.is(GameState.PLAYING)) {
+        game.stateManager.setState(GameState.PAUSED);
+      }
+    } else {
+      lastTimestamp = performance.now();
+      accumulator = 0;
+    }
+  });
+
+  window.addEventListener("resize", syncCanvasResolution);
+  bindInputListeners();
+  syncCanvasResolution();
+  requestAnimationFrame(gameLoop);
 }
 
 window.addEventListener("DOMContentLoaded", bootstrap);

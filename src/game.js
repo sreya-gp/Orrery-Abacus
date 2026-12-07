@@ -1,4 +1,4 @@
-import { LEVELS } from "./levels.js";
+import { LEVELS, LevelManager } from "./levels.js";
 import { Player } from "./player.js";
 import { Abacus } from "./abacus.js";
 import { OrrerySystem } from "./orrery.js";
@@ -15,24 +15,83 @@ export const GameState = Object.freeze({
   VICTORY: "VICTORY",
 });
 
+const VALID_STATES = new Set(Object.values(GameState));
+
+/**
+ * Centralized Game State Manager with state validation and transition listeners.
+ */
 export class GameStateManager {
   constructor(initialState = GameState.MENU) {
+    if (!VALID_STATES.has(initialState)) {
+      throw new Error(`Invalid initial game state: ${initialState}`);
+    }
     this.current = initialState;
     this.previous = null;
+    this.listeners = new Set();
   }
 
   getState() {
     return this.current;
   }
 
+  getPreviousState() {
+    return this.previous;
+  }
+
   is(state) {
     return this.current === state;
   }
 
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
   setState(nextState) {
+    if (!VALID_STATES.has(nextState)) {
+      throw new Error(`Invalid game state transition target: ${nextState}`);
+    }
     if (this.current === nextState) return;
     this.previous = this.current;
     this.current = nextState;
+    for (const listener of this.listeners) {
+      listener(this.current, this.previous);
+    }
+  }
+}
+
+/**
+ * Centralized Input Manager tracking keyboard state and logical pointer coordinates.
+ */
+export class InputManager {
+  constructor() {
+    this.keysDown = new Set();
+    this.pointer = { x: 0, y: 0 };
+  }
+
+  setKey(code, isDown) {
+    if (isDown) this.keysDown.add(code);
+    else this.keysDown.delete(code);
+  }
+
+  isDown(code) {
+    return this.keysDown.has(code);
+  }
+
+  setPointer(x, y) {
+    this.pointer.x = x;
+    this.pointer.y = y;
+  }
+
+  clear() {
+    this.keysDown.clear();
+  }
+
+  getMovementState() {
+    return {
+      left: this.keysDown.has("KeyA") || this.keysDown.has("ArrowLeft"),
+      right: this.keysDown.has("KeyD") || this.keysDown.has("ArrowRight"),
+    };
   }
 }
 
@@ -47,6 +106,8 @@ export class Game {
     this.height = 720;
 
     this.stateManager = new GameStateManager(GameState.MENU);
+    this.levelManager = new LevelManager(LEVELS);
+    this.inputManager = new InputManager();
     this.audio = new AudioEngine();
     this.orrery = new OrrerySystem();
     this.tide = new TideSystem();
@@ -54,13 +115,14 @@ export class Game {
     this.player = new Player();
     this.ui = new UIManager();
 
+    this.viewport = { width: 1280, height: 720, dpr: 1 };
     this.levelIndex = 0;
     this.alignmentsDone = 0;
     this.score = 0;
     this.lastLevelBonus = 0;
     this.wasMatched = false;
     this.clockTime = 0;
-    this.timeRemaining = LEVELS[0].timeLimit;
+    this.timeRemaining = this.levelManager.getLevel(0).timeLimit;
     this.gameOverReason = "BRASS INTEGRITY DEPLETED";
     this.gameOverTitle = "SUBMERGED IN TIDE";
 
@@ -71,7 +133,11 @@ export class Game {
     this.audio.setMuted(this.settings.muted);
     this.audio.setVolume(this.settings.volume);
 
-    this.input = { left: false, right: false };
+    this.stateManager.subscribe((next, prev) => {
+      if (prev === GameState.PLAYING && next !== GameState.PLAYING) {
+        this.inputManager.clear();
+      }
+    });
     this.stars = this._createStarfield(135);
     this.constellations = this._createConstellations();
     this.decorativeGears = this._createDecorativeGears();
@@ -224,7 +290,13 @@ export class Game {
   }
 
   getCurrentLevel() {
-    return LEVELS[this.levelIndex];
+    return this.levelManager.getLevel(this.levelIndex);
+  }
+
+  handleResize(viewportWidth, viewportHeight, dpr = 1) {
+    this.viewport.width = viewportWidth;
+    this.viewport.height = viewportHeight;
+    this.viewport.dpr = dpr;
   }
 
   startNewGame() {
@@ -259,7 +331,7 @@ export class Game {
     this.floatingPopups = [];
 
     this.orrery.configure(level);
-    this.orrery.setChallenge(level.generateChallenge(0));
+    this.orrery.setChallenge(this.levelManager.createChallenge(index, 0));
     this.tide.reset(level);
     this.abacus.reset();
     this.player.reset(level.spawn.x, level.spawn.y);
@@ -320,13 +392,18 @@ export class Game {
     this.audio.unlock();
 
     if (event.type === "keydown") {
+      this.inputManager.setKey(event.code, true);
       this._handleKeyDown(event.code, event.shiftKey);
     } else if (event.type === "keyup") {
-      this._handleKeyUp(event.code);
+      this.inputManager.setKey(event.code, false);
     } else if (event.type === "pointermove") {
+      this.inputManager.setPointer(event.x, event.y);
       this._handlePointerMove(event.x, event.y);
     } else if (event.type === "pointerdown") {
+      this.inputManager.setPointer(event.x, event.y);
       this._handlePointerDown(event.x, event.y);
+    } else if (event.type === "blur") {
+      this.inputManager.clear();
     }
   }
 
@@ -393,8 +470,6 @@ export class Game {
 
     if (state !== GameState.PLAYING) return;
 
-    if (code === "KeyA" || code === "ArrowLeft") this.input.left = true;
-    if (code === "KeyD" || code === "ArrowRight") this.input.right = true;
     if (code === "KeyW" || code === "ArrowUp" || code === "Space") {
       this.player.queueJump();
     }
@@ -416,11 +491,6 @@ export class Game {
         this.audio.playBeadClack(0.85);
       }
     }
-  }
-
-  _handleKeyUp(code) {
-    if (code === "KeyA" || code === "ArrowLeft") this.input.left = false;
-    if (code === "KeyD" || code === "ArrowRight") this.input.right = false;
   }
 
   _handlePointerMove(x, y) {
@@ -456,7 +526,7 @@ export class Game {
   _triggerUIAction(actionId) {
     if (actionId.startsWith("select_level_")) {
       const idx = Number(actionId.replace("select_level_", ""));
-      if (!Number.isNaN(idx) && idx >= 0 && idx < LEVELS.length) {
+      if (!Number.isNaN(idx) && idx >= 0 && idx < this.levelManager.getCount()) {
         this.startLevel(idx);
       }
       return;
@@ -550,7 +620,7 @@ export class Game {
   }
 
   _advanceToNextLevel() {
-    if (this.levelIndex + 1 < LEVELS.length) {
+    if (this.levelManager.hasNext(this.levelIndex)) {
       this._loadLevel(this.levelIndex + 1, true);
       this.stateManager.setState(GameState.PLAYING);
     } else {
@@ -599,7 +669,13 @@ export class Game {
     this.abacus.update(dt, isMatched);
 
     const allPlatforms = [...level.platforms, ...this.tide.getBuoyPlatforms()];
-    this.player.update(dt, this.input, allPlatforms, this.tide, this.audio);
+    this.player.update(
+      dt,
+      this.inputManager.getMovementState(),
+      allPlatforms,
+      this.tide,
+      this.audio
+    );
 
     if (isMatched && this._rectsOverlap(this.player.getRect(), this._getLockTriggerRect(level.lockPad))) {
       this._lockCurrentAlignment();
@@ -667,7 +743,7 @@ export class Game {
       this._recordBestScore(level.id, this.score);
       this.ui.triggerTransition();
 
-      if (this.levelIndex + 1 >= LEVELS.length) {
+      if (!this.levelManager.hasNext(this.levelIndex)) {
         this.audio.playVictory();
         this.stateManager.setState(GameState.VICTORY);
       } else {
@@ -675,7 +751,9 @@ export class Game {
         this.stateManager.setState(GameState.LEVEL_COMPLETE);
       }
     } else {
-      this.orrery.setChallenge(level.generateChallenge(this.alignmentsDone));
+      this.orrery.setChallenge(
+        this.levelManager.createChallenge(this.levelIndex, this.alignmentsDone)
+      );
     }
   }
 
@@ -749,13 +827,18 @@ export class Game {
   }
 
   draw() {
+    this.render();
+  }
+
+  /** Separate full-frame render pipeline. */
+  render() {
     const ctx = this.ctx;
     const level = this.getCurrentLevel();
     const state = this.stateManager.getState();
 
     const snapshot = {
       level,
-      levels: LEVELS,
+      levels: this.levelManager.getAll(),
       alignmentsDone: this.alignmentsDone,
       alignmentsRequired: level.alignmentsRequired,
       challenge: this.orrery.challenge,

@@ -324,3 +324,65 @@ export const LEVELS = [
     },
   },
 ];
+
+/**
+ * Centralized Level Configuration Manager.
+ * Provides validated, reusable access to level definitions and challenge generation.
+ */
+export class LevelManager {
+  constructor(levels = LEVELS) {
+    this.levels = levels.map((cfg, idx) => this._normalizeConfig(cfg, idx));
+  }
+
+  _normalizeConfig(cfg, index) {
+    return {
+      ...cfg,
+      id: cfg.id ?? index + 1,
+      timeLimit: cfg.timeLimit ?? 160,
+      alignmentsRequired: cfg.alignmentsRequired ?? 3,
+      tideRiseSpeed: cfg.tideRiseSpeed ?? 5.0,
+      startTideY: cfg.startTideY ?? 640,
+      minTideY: cfg.minTideY ?? 220,
+      orrerySpeed: cfg.orrerySpeed ?? 1.0,
+      useThreeBodies: Boolean(cfg.useThreeBodies),
+      sparkInterval: cfg.sparkInterval ?? 0,
+      platforms: Array.isArray(cfg.platforms) ? cfg.platforms : [],
+      buoys: Array.isArray(cfg.buoys) ? cfg.buoys : [],
+    };
+  }
+
+  getAll() {
+    return this.levels;
+  }
+
+  getCount() {
+    return this.levels.length;
+  }
+
+  getLevel(index) {
+    if (this.levels.length === 0) return null;
+    const clamped = Math.max(0, Math.min(this.levels.length - 1, index));
+    return this.levels[clamped];
+  }
+
+  getById(id) {
+    return this.levels.find((lvl) => lvl.id === id) || null;
+  }
+
+  hasNext(index) {
+    return index + 1 < this.levels.length;
+  }
+
+  createChallenge(levelIndex, stepIndex) {
+    const level = this.getLevel(levelIndex);
+    if (!level || typeof level.generateChallenge !== "function") {
+      return {
+        promptText: "1 + 1",
+        operands: [1, 1],
+        targetValue: 2,
+        activeIndices: [0, 1],
+      };
+    }
+    return level.generateChallenge(stepIndex);
+  }
+}
